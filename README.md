@@ -1,6 +1,6 @@
 # Kabal 📊💳
 
-> Tu cabal casero: control de gastos e ingresos con QRs siempre vigentes a la mano.
+> Kabal casero: control de gastos e ingresos con QRs siempre vigentes a la mano.
 
 ## 📌 Descripción
 
