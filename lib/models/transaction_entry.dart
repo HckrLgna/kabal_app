@@ -1,13 +1,13 @@
 import 'package:intl/intl.dart';
- 
+
 enum TransactionType { income, expense }
- 
+
 enum TransactionFilter { all, income, expense }
- 
+
 extension TransactionTypeX on TransactionType {
   String get label => this == TransactionType.income ? 'Ingreso' : 'Egreso';
 }
- 
+
 class TransactionEntry {
   const TransactionEntry({
     required this.id,
@@ -16,16 +16,20 @@ class TransactionEntry {
     required this.amount,
     required this.category,
     required this.description,
+    this.qrImagePath,
+    this.qrExpirationDate,
   });
- 
+
   final String id;
   final DateTime date;
   final TransactionType type;
   final double amount;
   final String category;
   final String description;
+  final String? qrImagePath;
+  final DateTime? qrExpirationDate;
 }
- 
+
 const incomeCategories = <String>[
   'Salario',
   'Freelance',
@@ -35,7 +39,7 @@ const incomeCategories = <String>[
   'Bonus',
   'Otros ingresos',
 ];
- 
+
 const expenseCategories = <String>[
   'Alimentación',
   'Transporte',
@@ -49,7 +53,7 @@ const expenseCategories = <String>[
   'Restaurantes',
   'Otros gastos',
 ];
- 
+
 const categoryEmoji = <String, String>{
   'Salario': '💼',
   'Freelance': '💻',
@@ -70,16 +74,19 @@ const categoryEmoji = <String, String>{
   'Restaurantes': '🍽️',
   'Otros gastos': '📦',
 };
- 
-final moneyFormatter =
-    NumberFormat.currency(locale: 'es_CO', symbol: r'$', decimalDigits: 0);
- 
+
+final moneyFormatter = NumberFormat.currency(
+  locale: 'es_CO',
+  symbol: r'$',
+  decimalDigits: 0,
+);
+
 String formatCop(num amount) => moneyFormatter.format(amount.round());
- 
+
 String formatCopCompact(num amount) {
   final negative = amount < 0;
   final value = amount.abs();
- 
+
   String raw;
   if (value >= 1000000) {
     raw = '${(value / 1000000).toStringAsFixed(1)}M';
@@ -88,16 +95,17 @@ String formatCopCompact(num amount) {
   } else {
     raw = value.round().toString();
   }
- 
+
   return '${negative ? '-' : ''}\$$raw';
 }
- 
+
 String monthLabel(DateTime date) => DateFormat('MMMM yyyy', 'es').format(date);
- 
+
 String dayLabel(DateTime date) => DateFormat('d MMM', 'es').format(date);
- 
-String longDayLabel(DateTime date) => DateFormat('d MMM yyyy', 'es').format(date);
- 
+
+String longDayLabel(DateTime date) =>
+    DateFormat('d MMM yyyy', 'es').format(date);
+
 final seedTransactions = <TransactionEntry>[
   TransactionEntry(
     id: '1',
@@ -180,7 +188,7 @@ final seedTransactions = <TransactionEntry>[
     description: 'Dividendos ETF',
   ),
 ];
- 
+
 List<String> buildInsights(
   List<TransactionEntry> txs,
   double income,
@@ -189,7 +197,7 @@ List<String> buildInsights(
   final insights = <String>[];
   final net = income - expense;
   final rate = income > 0 ? (net / income) * 100 : 0;
- 
+
   if (income > 0) {
     insights.add(
       net >= 0
@@ -197,32 +205,38 @@ List<String> buildInsights(
           : 'Déficit de ${formatCopCompact(net.abs())}. Gastos superan ingresos.',
     );
   }
- 
+
   final byCategory = <String, double>{};
   for (final tx in txs.where((t) => t.type == TransactionType.expense)) {
     byCategory[tx.category] = (byCategory[tx.category] ?? 0) + tx.amount;
   }
- 
+
   final sorted = byCategory.entries.toList()
     ..sort((a, b) => b.value.compareTo(a.value));
- 
+
   if (sorted.isNotEmpty) {
     final top = sorted.first;
-    final pct = expense > 0 ? ((top.value / expense) * 100).toStringAsFixed(0) : '0';
-    insights.add('"${top.key}" es tu mayor gasto: ${formatCopCompact(top.value)} ($pct% del total).');
+    final pct = expense > 0
+        ? ((top.value / expense) * 100).toStringAsFixed(0)
+        : '0';
+    insights.add(
+      '"${top.key}" es tu mayor gasto: ${formatCopCompact(top.value)} ($pct% del total).',
+    );
   }
- 
+
   final sources = txs
       .where((t) => t.type == TransactionType.income)
       .map((t) => t.category)
       .toSet()
       .length;
- 
+
   if (sources > 1) {
-    insights.add('$sources fuentes de ingreso activas. ¡Buena diversificación!');
+    insights.add(
+      '$sources fuentes de ingreso activas. ¡Buena diversificación!',
+    );
   } else if (sources == 1) {
     insights.add('Solo una fuente de ingreso. Considera diversificar.');
   }
- 
+
   return insights.take(3).toList();
 }

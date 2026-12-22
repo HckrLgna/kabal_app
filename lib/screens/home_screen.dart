@@ -1,26 +1,67 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
-import 'package:kabal/themes/app_theme.dart';
 import 'package:kabal/models/transaction_entry.dart';
+import 'package:kabal/repositories/sqlite_transaction_repository.dart';
+import 'package:kabal/repositories/transaction_repository.dart';
+import 'package:kabal/themes/app_theme.dart';
+import 'package:kabal/widgets/transaction_form_sheet.dart';
+import 'package:kabal/widgets/transaction_tile.dart';
 
 class KabalApp extends StatefulWidget {
-  const KabalApp({super.key});
+  const KabalApp({super.key, this.transactionRepository});
+
+  final TransactionRepository? transactionRepository;
 
   @override
   State<KabalApp> createState() => _KabalAppState();
 }
 
 class _KabalAppState extends State<KabalApp> {
-  final List<TransactionEntry> _transactions = [...seedTransactions];
+  late final TransactionRepository _transactionRepository =
+      widget.transactionRepository ?? SqliteTransactionRepository();
+  final List<TransactionEntry> _transactions = [];
   final List<String> _customCategories = [];
-  DateTime _currentMonth = DateTime(2026, 8, 1);
+  DateTime _currentMonth = DateTime.now();
   TransactionFilter _filter = TransactionFilter.all;
   int _activeScreen = 0;
+  bool _isLoading = true;
+  String? _loadError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTransactions();
+  }
+
+  Future<void> _loadTransactions() async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+
+    try {
+      final transactions = await _transactionRepository.getAll();
+      if (!mounted) return;
+      setState(() {
+        _transactions
+          ..clear()
+          ..addAll(transactions);
+        _isLoading = false;
+      });
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = error.toString();
+        _isLoading = false;
+      });
+    }
+  }
 
   List<TransactionEntry> get _monthTransactions {
     final items = _transactions.where((tx) {
-      return tx.date.year == _currentMonth.year && tx.date.month == _currentMonth.month;
+      return tx.date.year == _currentMonth.year &&
+          tx.date.month == _currentMonth.month;
     }).toList();
 
     items.sort((a, b) => b.date.compareTo(a.date));
@@ -42,7 +83,9 @@ class _KabalAppState extends State<KabalApp> {
   List<_PieSlice> get _pieData {
     final byCategory = <String, double>{};
 
-    for (final tx in _monthTransactions.where((t) => t.type == TransactionType.expense)) {
+    for (final tx in _monthTransactions.where(
+      (t) => t.type == TransactionType.expense,
+    )) {
       byCategory[tx.category] = (byCategory[tx.category] ?? 0) + tx.amount;
     }
 
@@ -54,34 +97,47 @@ class _KabalAppState extends State<KabalApp> {
         .toList(growable: false);
   }
 
-  List<String> get _insights => buildInsights(_monthTransactions, _income, _expense);
+  List<String> get _insights =>
+      buildInsights(_monthTransactions, _income, _expense);
 
   List<TransactionEntry> get _visibleTransactions {
     switch (_filter) {
       case TransactionFilter.all:
         return _monthTransactions;
       case TransactionFilter.income:
-        return _monthTransactions.where((t) => t.type == TransactionType.income).toList();
+        return _monthTransactions
+            .where((t) => t.type == TransactionType.income)
+            .toList();
       case TransactionFilter.expense:
-        return _monthTransactions.where((t) => t.type == TransactionType.expense).toList();
+        return _monthTransactions
+            .where((t) => t.type == TransactionType.expense)
+            .toList();
     }
   }
 
   Future<void> _changeMonth(int delta) async {
     setState(() {
-      _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + delta, 1);
+      _currentMonth = DateTime(
+        _currentMonth.year,
+        _currentMonth.month + delta,
+        1,
+      );
     });
   }
 
-  Future<void> _openSheet(TransactionType type) async {
+  Future<void> _openTransactionForm(
+    TransactionType type, {
+    TransactionEntry? transaction,
+  }) async {
     final result = await showModalBottomSheet<TransactionEntry>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) {
-        return _TransactionSheet(
+        return TransactionFormSheet(
           initialType: type,
-          initialDate: DateTime(2026, 8, 9),
+          initialDate: transaction?.date ?? DateTime.now(),
+          transaction: transaction,
           customCategories: List<String>.from(_customCategories),
           onAddCustomCategory: (value) {
             if (_customCategories.contains(value)) return;
@@ -94,23 +150,64 @@ class _KabalAppState extends State<KabalApp> {
     );
 
     if (result != null) {
-      setState(() {
-        _transactions.add(result);
-      });
+      try {
+        if (transaction == null) {
+          final saved = await _transactionRepository.create(result);
+          if (!mounted) return;
+          setState(() => _transactions.add(saved));
+        } else {
+          final updateResult = await _transactionRepository.update(result);
+          if (!mounted) return;
+          setState(() {
+            final index = _transactions.indexWhere(
+              (entry) => entry.id == updateResult.entry.id,
+            );
+            if (index == -1) {
+              _transactions.add(updateResult.entry);
+            } else {
+              _transactions[index] = updateResult.entry;
+            }
+          });
+          if (!updateResult.previousQrRemoved) {
+            _showMessage(
+              'Movimiento actualizado, pero no se pudo borrar el QR anterior.',
+            );
+          }
+        }
+      } on Exception catch (error) {
+        if (!mounted) return;
+        _showMessage('No se pudo guardar el movimiento: $error');
+      }
     }
   }
 
-  void _deleteTransaction(String id) {
-    setState(() {
-      _transactions.removeWhere((tx) => tx.id == id);
-    });
+  Future<void> _deleteTransaction(String id) async {
+    final index = _transactions.indexWhere((tx) => tx.id == id);
+    if (index == -1) return;
+    final removed = _transactions.removeAt(index);
+    setState(() {});
+
+    try {
+      final qrRemoved = await _transactionRepository.delete(id);
+      if (!mounted) return;
+      if (!qrRemoved) {
+        _showMessage(
+          'Movimiento eliminado, pero no se pudo borrar su imagen QR.',
+        );
+      }
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _transactions.add(removed);
+      });
+      _showMessage('No se pudo eliminar el movimiento: $error');
+    }
   }
 
-  List<String> _categoriesFor(TransactionType type) {
-    return [
-      ...(type == TransactionType.income ? incomeCategories : expenseCategories),
-      ..._customCategories,
-    ];
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -127,46 +224,85 @@ class _KabalAppState extends State<KabalApp> {
             SizedBox(height: topPadding),
             _buildHeader(context),
             Expanded(
-              child: IndexedStack(
-                index: _activeScreen,
-                children: [
-                  _HomeScreen(
-                    currentMonth: _currentMonth,
-                    monthTransactions: _monthTransactions,
-                    totalIncome: _income,
-                    totalExpense: _expense,
-                    netFlow: _netFlow,
-                    savingsRate: _savingsRate,
-                    pieData: _pieData,
-                    onPreviousMonth: () => _changeMonth(-1),
-                    onNextMonth: () => _changeMonth(1),
-                    onOpenIncome: () => _openSheet(TransactionType.income),
-                    onOpenExpense: () => _openSheet(TransactionType.expense),
-                    onGoMovements: () => setState(() => _activeScreen = 1),
-                  ),
-                  _MovementsScreen(
-                    currentMonth: _currentMonth,
-                    visibleTransactions: _visibleTransactions,
-                    onPreviousMonth: () => _changeMonth(-1),
-                    onNextMonth: () => _changeMonth(1),
-                    onFilterChanged: (value) => setState(() => _filter = value),
-                    filter: _filter,
-                    onOpenIncome: () => _openSheet(TransactionType.income),
-                    onOpenExpense: () => _openSheet(TransactionType.expense),
-                    onDelete: _deleteTransaction,
-                  ),
-                  _InsightsScreen(
-                    currentMonth: _currentMonth,
-                    insights: _insights,
-                    totalIncome: _income,
-                    totalExpense: _expense,
-                    netFlow: _netFlow,
-                    savingsRate: _savingsRate,
-                    monthTransactions: _monthTransactions,
-                    pieData: _pieData,
-                  ),
-                ],
-              ),
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _loadError != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              'No se pudieron cargar los movimientos.',
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              _loadError!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: AppColors.mutedForeground,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            ElevatedButton(
+                              onPressed: _loadTransactions,
+                              child: const Text('Reintentar'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : IndexedStack(
+                      index: _activeScreen,
+                      children: [
+                        _HomeScreen(
+                          currentMonth: _currentMonth,
+                          monthTransactions: _monthTransactions,
+                          totalIncome: _income,
+                          totalExpense: _expense,
+                          netFlow: _netFlow,
+                          savingsRate: _savingsRate,
+                          pieData: _pieData,
+                          onPreviousMonth: () => _changeMonth(-1),
+                          onNextMonth: () => _changeMonth(1),
+                          onOpenIncome: () =>
+                              _openTransactionForm(TransactionType.income),
+                          onOpenExpense: () =>
+                              _openTransactionForm(TransactionType.expense),
+                          onGoMovements: () =>
+                              setState(() => _activeScreen = 1),
+                        ),
+                        _MovementsScreen(
+                          currentMonth: _currentMonth,
+                          visibleTransactions: _visibleTransactions,
+                          onPreviousMonth: () => _changeMonth(-1),
+                          onNextMonth: () => _changeMonth(1),
+                          onFilterChanged: (value) =>
+                              setState(() => _filter = value),
+                          filter: _filter,
+                          onOpenIncome: () =>
+                              _openTransactionForm(TransactionType.income),
+                          onOpenExpense: () =>
+                              _openTransactionForm(TransactionType.expense),
+                          onEdit: (transaction) => _openTransactionForm(
+                            transaction.type,
+                            transaction: transaction,
+                          ),
+                          onDelete: _deleteTransaction,
+                        ),
+                        _InsightsScreen(
+                          currentMonth: _currentMonth,
+                          insights: _insights,
+                          totalIncome: _income,
+                          totalExpense: _expense,
+                          netFlow: _netFlow,
+                          savingsRate: _savingsRate,
+                          monthTransactions: _monthTransactions,
+                          pieData: _pieData,
+                        ),
+                      ],
+                    ),
             ),
           ],
         ),
@@ -198,21 +334,37 @@ class _KabalAppState extends State<KabalApp> {
                 ),
               ],
             ),
-            child: const Icon(Icons.flash_on_rounded, size: 14, color: Colors.white),
+            child: const Icon(
+              Icons.flash_on_rounded,
+              size: 14,
+              color: Colors.white,
+            ),
           ),
           const SizedBox(width: 8),
-          const Text(
-            'FLUXO',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-            ),
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'KABAL',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              Text(
+                'Kabal casero',
+                style: TextStyle(
+                  fontSize: 10,
+                  color: AppColors.mutedForeground,
+                ),
+              ),
+            ],
           ),
           const Spacer(),
           _HeaderAction(
             icon: Icons.add_rounded,
-            onTap: () => _openSheet(TransactionType.expense),
+            onTap: () => _openTransactionForm(TransactionType.expense),
           ),
         ],
       ),
@@ -243,9 +395,14 @@ class _KabalAppState extends State<KabalApp> {
                 onTap: () => setState(() => _activeScreen = item.$1),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
-                    color: selected ? AppColors.primary.withOpacity(0.12) : Colors.transparent,
+                    color: selected
+                        ? AppColors.primary.withOpacity(0.12)
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Column(
@@ -269,7 +426,9 @@ class _KabalAppState extends State<KabalApp> {
                             Icon(
                               item.$3,
                               size: 18,
-                              color: selected ? AppColors.primary : AppColors.mutedForeground,
+                              color: selected
+                                  ? AppColors.primary
+                                  : AppColors.mutedForeground,
                             ),
                           ],
                         ),
@@ -280,7 +439,9 @@ class _KabalAppState extends State<KabalApp> {
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          color: selected ? AppColors.primary : AppColors.mutedForeground,
+                          color: selected
+                              ? AppColors.primary
+                              : AppColors.mutedForeground,
                         ),
                       ),
                     ],
@@ -335,10 +496,7 @@ class _HomeScreen extends StatelessWidget {
           onNext: onNextMonth,
         ),
         const SizedBox(height: 16),
-        _HeroCard(
-          netFlow: netFlow,
-          savingsRate: savingsRate,
-        ),
+        _HeroCard(netFlow: netFlow, savingsRate: savingsRate),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -349,7 +507,9 @@ class _HomeScreen extends StatelessWidget {
                 valueColor: AppColors.income,
                 icon: Icons.trending_up_rounded,
                 iconColor: AppColors.income,
-                count: monthTransactions.where((t) => t.type == TransactionType.income).length,
+                count: monthTransactions
+                    .where((t) => t.type == TransactionType.income)
+                    .length,
                 onTap: onOpenIncome,
               ),
             ),
@@ -361,7 +521,9 @@ class _HomeScreen extends StatelessWidget {
                 valueColor: AppColors.expense,
                 icon: Icons.trending_down_rounded,
                 iconColor: AppColors.expense,
-                count: monthTransactions.where((t) => t.type == TransactionType.expense).length,
+                count: monthTransactions
+                    .where((t) => t.type == TransactionType.expense)
+                    .length,
                 onTap: onOpenExpense,
               ),
             ),
@@ -389,6 +551,7 @@ class _MovementsScreen extends StatelessWidget {
     required this.filter,
     required this.onOpenIncome,
     required this.onOpenExpense,
+    required this.onEdit,
     required this.onDelete,
   });
 
@@ -400,6 +563,7 @@ class _MovementsScreen extends StatelessWidget {
   final TransactionFilter filter;
   final VoidCallback onOpenIncome;
   final VoidCallback onOpenExpense;
+  final ValueChanged<TransactionEntry> onEdit;
   final ValueChanged<String> onDelete;
 
   @override
@@ -413,10 +577,7 @@ class _MovementsScreen extends StatelessWidget {
           onNext: onNextMonth,
         ),
         const SizedBox(height: 12),
-        _FilterPills(
-          active: filter,
-          onChanged: onFilterChanged,
-        ),
+        _FilterPills(active: filter, onChanged: onFilterChanged),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -453,8 +614,11 @@ class _MovementsScreen extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: 56),
                   child: Column(
                     children: [
-                      Icon(Icons.account_balance_wallet_outlined,
-                          size: 30, color: Color(0x4DFFFFFF)),
+                      Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 30,
+                        color: Color(0x4DFFFFFF),
+                      ),
                       SizedBox(height: 8),
                       Text(
                         'Sin movimientos',
@@ -469,9 +633,10 @@ class _MovementsScreen extends StatelessWidget {
               : Column(
                   children: [
                     for (var i = 0; i < visibleTransactions.length; i++)
-                      _TransactionTile(
+                      TransactionTile(
                         transaction: visibleTransactions[i],
                         isLast: i == visibleTransactions.length - 1,
+                        onEdit: () => onEdit(visibleTransactions[i]),
                         onDelete: onDelete,
                       ),
                   ],
@@ -508,11 +673,16 @@ class _InsightsScreen extends StatelessWidget {
     final summaryRows = [
       ('Total ingresos', formatCop(totalIncome), AppColors.income),
       ('Total egresos', formatCop(totalExpense), AppColors.expense),
-      ('Flujo neto', '${netFlow >= 0 ? '+' : ''}${formatCop(netFlow)}',
-          netFlow >= 0 ? AppColors.income : AppColors.expense),
-      ('Tasa de ahorro',
-          totalIncome > 0 ? '${savingsRate.toStringAsFixed(1)}%' : '—',
-          savingsRate >= 20 ? AppColors.income : AppColors.expense),
+      (
+        'Flujo neto',
+        '${netFlow >= 0 ? '+' : ''}${formatCop(netFlow)}',
+        netFlow >= 0 ? AppColors.income : AppColors.expense,
+      ),
+      (
+        'Tasa de ahorro',
+        totalIncome > 0 ? '${savingsRate.toStringAsFixed(1)}%' : '—',
+        savingsRate >= 20 ? AppColors.income : AppColors.expense,
+      ),
       ('Movimientos', '${monthTransactions.length}', AppColors.primary),
     ];
 
@@ -528,15 +698,18 @@ class _InsightsScreen extends StatelessWidget {
                 color: AppColors.primary.withOpacity(0.2),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.auto_awesome_rounded,
-                  size: 14, color: AppColors.primary),
+              child: const Icon(
+                Icons.auto_awesome_rounded,
+                size: 14,
+                color: AppColors.primary,
+              ),
             ),
             const SizedBox(width: 10),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Insights FLUXO',
+                  'Insights Kabal',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
@@ -566,8 +739,11 @@ class _InsightsScreen extends StatelessWidget {
             padding: const EdgeInsets.all(28),
             child: const Column(
               children: [
-                Icon(Icons.auto_awesome_rounded,
-                    size: 28, color: Color(0x4DFFFFFF)),
+                Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 28,
+                  color: Color(0x4DFFFFFF),
+                ),
                 SizedBox(height: 8),
                 Text(
                   'Agrega movimientos para generar insights personalizados.',
@@ -593,392 +769,9 @@ class _InsightsScreen extends StatelessWidget {
         _SummaryCard(rows: summaryRows),
         if (pieData.isNotEmpty) ...[
           const SizedBox(height: 12),
-          _CategoryBreakdownCard(
-            pieData: pieData,
-            totalExpense: totalExpense,
-          ),
+          _CategoryBreakdownCard(pieData: pieData, totalExpense: totalExpense),
         ],
       ],
-    );
-  }
-}
-
-class _TransactionSheet extends StatefulWidget {
-  const _TransactionSheet({
-    required this.initialType,
-    required this.initialDate,
-    required this.customCategories,
-    required this.onAddCustomCategory,
-  });
-
-  final TransactionType initialType;
-  final DateTime initialDate;
-  final List<String> customCategories;
-  final ValueChanged<String> onAddCustomCategory;
-
-  @override
-  State<_TransactionSheet> createState() => _TransactionSheetState();
-}
-
-class _TransactionSheetState extends State<_TransactionSheet> {
-  final _formKey = GlobalKey<FormState>();
-  final _amountController = TextEditingController();
-  final _descriptionController = TextEditingController();
-  final _customCategoryController = TextEditingController();
-
-  late TransactionType _type;
-  late DateTime _selectedDate;
-  late List<String> _localCustomCategories;
-  String? _selectedCategory;
-
-  @override
-  void initState() {
-    super.initState();
-    _type = widget.initialType;
-    _selectedDate = widget.initialDate;
-    _localCustomCategories = [...widget.customCategories];
-  }
-
-  @override
-  void dispose() {
-    _amountController.dispose();
-    _descriptionController.dispose();
-    _customCategoryController.dispose();
-    super.dispose();
-  }
-
-  List<String> get _availableCategories {
-    return [
-      ...(_type == TransactionType.income ? incomeCategories : expenseCategories),
-      ..._localCustomCategories,
-    ];
-  }
-
-  void _syncSelectedCategory() {
-    if (_selectedCategory != null && !_availableCategories.contains(_selectedCategory)) {
-      _selectedCategory = null;
-    }
-  }
-
-  void _addCustomCategory() {
-    final value = _customCategoryController.text.trim();
-    if (value.isEmpty || _localCustomCategories.contains(value)) return;
-
-    setState(() {
-      _localCustomCategories = [..._localCustomCategories, value];
-      _selectedCategory = value;
-      _customCategoryController.clear();
-    });
-
-    widget.onAddCustomCategory(value);
-  }
-
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-      locale: const Locale('es', 'CO'),
-    );
-
-    if (picked != null) {
-      setState(() {
-        _selectedDate = picked;
-      });
-    }
-  }
-
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
-    if (_selectedCategory == null || _selectedCategory!.trim().isEmpty) return;
-
-    final amount = double.tryParse(_amountController.text.replaceAll(',', '.')) ?? 0;
-    if (amount <= 0) return;
-
-    Navigator.of(context).pop(
-      TransactionEntry(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        date: DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day),
-        type: _type,
-        amount: amount,
-        category: _selectedCategory!,
-        description: _descriptionController.text.trim(),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
-          child: Form(
-            key: _formKey,
-            child: ListView(
-              shrinkWrap: true,
-              physics: const ClampingScrollPhysics(),
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.mutedForeground.withOpacity(0.3),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Nuevo movimiento',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    _HeaderAction(
-                      icon: Icons.close_rounded,
-                      onTap: () => Navigator.of(context).pop(),
-                      size: 34,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                ToggleButtons(
-                  isSelected: [
-                    _type == TransactionType.income,
-                    _type == TransactionType.expense,
-                  ],
-                  borderRadius: BorderRadius.circular(18),
-                  borderColor: AppColors.border,
-                  selectedBorderColor: _type == TransactionType.income
-                      ? AppColors.income.withOpacity(0.35)
-                      : AppColors.expense.withOpacity(0.35),
-                  fillColor: _type == TransactionType.income
-                      ? AppColors.income.withOpacity(0.12)
-                      : AppColors.expense.withOpacity(0.12),
-                  onPressed: (index) {
-                    setState(() {
-                      _type = index == 0
-                          ? TransactionType.income
-                          : TransactionType.expense;
-                      _syncSelectedCategory();
-                    });
-                  },
-                  constraints: const BoxConstraints(minHeight: 48),
-                  children: [
-                    _ToggleLabel(
-                      text: 'Ingreso',
-                      icon: Icons.trending_up_rounded,
-                      color: AppColors.income,
-                      selected: _type == TransactionType.income,
-                    ),
-                    _ToggleLabel(
-                      text: 'Egreso',
-                      icon: Icons.trending_down_rounded,
-                      color: AppColors.expense,
-                      selected: _type == TransactionType.expense,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-                  decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    children: [
-                      const Text(
-                        'Monto COP',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.4,
-                          color: AppColors.mutedForeground,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      TextFormField(
-                        controller: _amountController,
-                        keyboardType:
-                            const TextInputType.numberWithOptions(decimal: true),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w800,
-                          color: _type == TransactionType.income
-                              ? AppColors.income
-                              : AppColors.expense,
-                          fontFamily: 'JetBrains Mono',
-                        ),
-                        decoration: const InputDecoration(
-                          hintText: '0',
-                          border: InputBorder.none,
-                          filled: false,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        validator: (value) {
-                          final amount = double.tryParse(
-                            (value ?? '').replaceAll(',', '.'),
-                          );
-                          if (amount == null || amount <= 0) {
-                            return 'Ingresa un monto válido';
-                          }
-                          return null;
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Categoría',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.4,
-                    color: AppColors.mutedForeground,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  value: _selectedCategory,
-                  items: _availableCategories
-                      .map(
-                        (category) => DropdownMenuItem(
-                          value: category,
-                          child: Text(
-                            '${categoryEmoji[category] ?? ''} $category'.trim(),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedCategory = value;
-                    });
-                  },
-                  decoration: const InputDecoration(
-                    hintText: 'Seleccionar...',
-                  ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Selecciona una categoría';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _customCategoryController,
-                        decoration: const InputDecoration(
-                          hintText: 'Nueva categoría...',
-                        ),
-                        onSubmitted: (_) => _addCustomCategory(),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      width: 52,
-                      height: 52,
-                      child: ElevatedButton(
-                        onPressed: _addCustomCategory,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.muted,
-                          foregroundColor: AppColors.mutedForeground,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            side: const BorderSide(color: AppColors.border),
-                          ),
-                          padding: EdgeInsets.zero,
-                        ),
-                        child: const Icon(Icons.tag_rounded, size: 18),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _descriptionController,
-                  decoration: const InputDecoration(
-                    hintText: 'Descripción (opcional)...',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: _pickDate,
-                  borderRadius: BorderRadius.circular(18),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                    decoration: BoxDecoration(
-                      color: AppColors.muted,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.event_outlined, size: 18, color: AppColors.mutedForeground),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            longDayLabel(_selectedDate),
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  height: 54,
-                  child: ElevatedButton(
-                    onPressed: _submit,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _type == TransactionType.income
-                          ? AppColors.income
-                          : AppColors.expense,
-                      foregroundColor: Colors.black,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      elevation: 0,
-                    ),
-                    child: Text(
-                      'Agregar ${_type.label.toLowerCase()}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -1005,25 +798,16 @@ class _MonthNav extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        _HeaderAction(
-          icon: Icons.chevron_left_rounded,
-          onTap: onPrevious,
-        ),
+        _HeaderAction(icon: Icons.chevron_left_rounded, onTap: onPrevious),
         Text(monthLabel(month), style: monoStyle),
-        _HeaderAction(
-          icon: Icons.chevron_right_rounded,
-          onTap: onNext,
-        ),
+        _HeaderAction(icon: Icons.chevron_right_rounded, onTap: onNext),
       ],
     );
   }
 }
 
 class _HeroCard extends StatelessWidget {
-  const _HeroCard({
-    required this.netFlow,
-    required this.savingsRate,
-  });
+  const _HeroCard({required this.netFlow, required this.savingsRate});
 
   final double netFlow;
   final double savingsRate;
@@ -1228,7 +1012,8 @@ class _PieChartCard extends StatelessWidget {
                     value: formatCopCompact(pieData[i].value),
                     color: AppColors.palette[i % AppColors.palette.length],
                   ),
-                  if (i != 4 && i != pieData.length - 1) const SizedBox(height: 8),
+                  if (i != 4 && i != pieData.length - 1)
+                    const SizedBox(height: 8),
                 ],
               ],
             ),
@@ -1342,7 +1127,9 @@ class _TransactionCompactRow extends StatelessWidget {
                 alignment: Alignment.center,
                 child: Text(
                   categoryEmoji[transaction.category] ??
-                      (transaction.type == TransactionType.income ? '💰' : '💸'),
+                      (transaction.type == TransactionType.income
+                          ? '💰'
+                          : '💸'),
                   style: const TextStyle(fontSize: 16),
                 ),
               ),
@@ -1394,10 +1181,7 @@ class _TransactionCompactRow extends StatelessWidget {
 }
 
 class _InsightCard extends StatelessWidget {
-  const _InsightCard({
-    required this.index,
-    required this.text,
-  });
+  const _InsightCard({required this.index, required this.text});
 
   final int index;
   final String text;
@@ -1511,7 +1295,8 @@ class _SummaryCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (i != rows.length - 1) const Divider(height: 1, color: AppColors.border),
+            if (i != rows.length - 1)
+              const Divider(height: 1, color: AppColors.border),
           ],
         ],
       ),
@@ -1605,7 +1390,10 @@ class _CategoryRow extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             Text(
@@ -1652,10 +1440,7 @@ class _LegendRow extends StatelessWidget {
         Container(
           width: 8,
           height: 8,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -1729,10 +1514,7 @@ class _QuickAction extends StatelessWidget {
 }
 
 class _FilterPills extends StatelessWidget {
-  const _FilterPills({
-    required this.active,
-    required this.onChanged,
-  });
+  const _FilterPills({required this.active, required this.onChanged});
 
   final TransactionFilter active;
   final ValueChanged<TransactionFilter> onChanged;
@@ -1763,54 +1545,11 @@ class _FilterPills extends StatelessWidget {
   }
 }
 
-class _ToggleLabel extends StatelessWidget {
-  const _ToggleLabel({
-    required this.text,
-    required this.icon,
-    required this.color,
-    required this.selected,
-  });
-
-  final String text;
-  final IconData icon;
-  final Color color;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final activeColor = selected ? color : AppColors.mutedForeground;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 16, color: activeColor),
-          const SizedBox(width: 8),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: activeColor,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _HeaderAction extends StatelessWidget {
-  const _HeaderAction({
-    required this.icon,
-    required this.onTap,
-    this.size = 36,
-  });
+  const _HeaderAction({required this.icon, required this.onTap});
 
   final IconData icon;
   final VoidCallback onTap;
-  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -1818,8 +1557,8 @@ class _HeaderAction extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
-        width: size,
-        height: size,
+        width: 36,
+        height: 36,
         decoration: BoxDecoration(
           color: AppColors.muted,
           borderRadius: BorderRadius.circular(14),
@@ -1830,106 +1569,8 @@ class _HeaderAction extends StatelessWidget {
   }
 }
 
-class _TransactionTile extends StatelessWidget {
-  const _TransactionTile({
-    required this.transaction,
-    required this.isLast,
-    required this.onDelete,
-  });
-
-  final TransactionEntry transaction;
-  final bool isLast;
-  final ValueChanged<String> onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = transaction.type == TransactionType.income
-        ? AppColors.income
-        : AppColors.expense;
-
-    return Dismissible(
-      key: ValueKey(transaction.id),
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => onDelete(transaction.id),
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 18),
-        color: AppColors.expense.withOpacity(0.12),
-        child: const Icon(Icons.delete_outline_rounded, color: AppColors.expense),
-      ),
-      child: Column(
-        children: [
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            leading: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: accent.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                categoryEmoji[transaction.category] ??
-                    (transaction.type == TransactionType.income ? '💰' : '💸'),
-                style: const TextStyle(fontSize: 18),
-              ),
-            ),
-            title: Text(
-              transaction.description.isEmpty
-                  ? transaction.category
-                  : transaction.description,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-            ),
-            subtitle: Text(
-              '${longDayLabel(transaction.date)} · ${transaction.category}',
-              style: const TextStyle(
-                fontSize: 10,
-                color: AppColors.mutedForeground,
-                fontFamily: 'JetBrains Mono',
-              ),
-            ),
-            trailing: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '${transaction.type == TransactionType.income ? '+' : '−'}${formatCopCompact(transaction.amount)}',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                    color: accent,
-                    fontFamily: 'JetBrains Mono',
-                  ),
-                ),
-                const SizedBox(height: 4),
-                GestureDetector(
-                  onTap: () => onDelete(transaction.id),
-                  child: const Text(
-                    'eliminar',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Color(0x80F0F0FA),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (!isLast) const Divider(height: 1, color: AppColors.border),
-        ],
-      ),
-    );
-  }
-}
-
 class _PieSlice {
-  const _PieSlice({
-    required this.name,
-    required this.value,
-  });
+  const _PieSlice({required this.name, required this.value});
 
   final String name;
   final double value;
