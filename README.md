@@ -42,10 +42,14 @@ El nombre juega con la jerga boliviana "estar a la cabal" (tener las cuentas cla
 
 | Pestaña | Contenido |
 |---|---|
-| **Inicio** | Resumen del mes, semáforo de sobres, QRs por vencer |
+| **Inicio** | Resumen del mes, insights, sobres y QRs por vencer |
 | **Movimientos** | Calendario mensual con filtros por categoría y banco; alternable con lista |
 | **QR** | Álbum de QRs filtrable por banco y categoría |
 | **Plan** | Categorías, plantillas y sobres |
+
+## 💱 Moneda
+
+Los montos se registran y muestran actualmente en bolivianos (BOB), con el símbolo `Bs`. La app todavía no convierte monedas ni administra tipos de cambio.
 
 ## 🗂️ Módulo Categorías (CRUD)
 
@@ -55,8 +59,8 @@ Es la pieza central: de cada categoría cuelgan sus QRs, su porcentaje en las pl
 - **Usa sobre**: solo las categorías de egreso participan en plantillas y sobres.
 - **Cierre de mes**: cada categoría decide si su saldo sobrante se **reinicia** (por defecto) o se **arrastra** al mes siguiente.
 - **Archivar en lugar de eliminar** si la categoría ya tiene transacciones, para no perder el historial.
-- **Predefinidas** editables, incluida "Caja chica".
-- Cada categoría puede tener **uno o varios QRs** (por ejemplo, uno por banco). En ingresos sirve para cobrar (ej. "Venta de zapatos") y en egresos para pagar (ej. "Educación").
+- **Predefinidas** editables: Salud, Educación, Ahorro, Diversión, Viajes, Emergencias y Caja chica, además de las categorías existentes.
+- Cada categoría puede tener **uno o varios QRs** (por ejemplo, uno por banco). En ingresos sirve para cobrar (ej. "Ventas") y en egresos para pagar (ej. "Educación"). Los QRs se administran desde la categoría, no desde una transacción.
 
 ## 💼 Módulo Plan: plantillas y sobres
 
@@ -64,12 +68,13 @@ Es la pieza central: de cada categoría cuelgan sus QRs, su porcentaje en las pl
 
 **Sobres (presupuesto virtual)**
 - Al registrar un ingreso, la app pregunta si se reparte con una plantilla, con otra o si queda libre.
-- El reparto genera una **asignación** por categoría. No crea transacciones reales.
+- El reparto genera una **asignación** por categoría. No crea transacciones reales y queda guardada como instantánea en ese ingreso, por lo que editar una plantilla no modifica el historial.
 - **Ingresos extra**: se pueden repartir con la misma plantilla o con otra; las asignaciones del mes se acumulan.
 - **Disponible de una categoría** = arrastre + asignaciones del mes − egresos del mes en esa categoría.
 - **Descuento automático**: al registrar un egreso, el disponible baja solo. Ejemplo: sacas 20 Bs para un helado en "Caja chica" y su saldo se reduce al instante.
 - **Gasto mayor al sobre**: se permite, el saldo queda en negativo y se marca en rojo.
 - **Cierre de mes**: según la configuración de cada categoría, el saldo se reinicia o se arrastra (un saldo negativo también se arrastra si la categoría arrastra).
+- En Inicio se muestran los montos asignados, gastados, disponibles y el porcentaje efectivo del ingreso mensual asignado a cada sobre.
 
 **Indicadores por sobre**
 - Asignado, gastado y disponible, con barra de progreso.
@@ -93,12 +98,12 @@ Es la pieza central: de cada categoría cuelgan sus QRs, su porcentaje en las pl
 
 ## 🔳 Módulo QR
 
-- **Álbum** de tarjetas con alias, categoría, banco y vigencia, con chips para filtrar por banco y por categoría.
+- **Álbum** de tarjetas con alias, categoría, banco opcional y vigencia opcional, con chips para filtrar por banco y por categoría.
 - **Anillo de estado**: 🟢 vigente · 🟡 por vencer · 🔴 vencido.
 - **Selección múltiple** con pulsación larga (estilo Google Photos): renovar fecha, archivar, mover de categoría o eliminar en lote.
 - **Visor a pantalla completa** con brillo al máximo.
-- **Acceso contextual**: botón "Ver QR" en la categoría y al registrar una transacción.
-- Fecha de expiración opcional (algunos QRs, como el de cobro de tu negocio, no vencen).
+- **Acceso contextual**: administración y consulta de QRs desde su categoría; los movimientos no guardan ni duplican imágenes QR.
+- Fecha de expiración opcional (algunos QRs, como el de cobro de tu negocio, no vencen). Los QRs adjuntos a movimientos en versiones anteriores se migran a la categoría correspondiente.
 - Notificación local antes del vencimiento (7 días por defecto, configurable).
 
 ## 📅 Módulo Movimientos
@@ -116,20 +121,20 @@ Es la pieza central: de cada categoría cuelgan sus QRs, su porcentaje en las pl
 ## 🚀 Funcionalidades del MVP
 
 **Categorías y bancos**
-- [ ] CRUD de categorías (nombre, tipo, ícono, color, usa sobre, modo de cierre)
-- [ ] Categorías predefinidas, incluida "Caja chica"
+- [x] CRUD de categorías (nombre, tipo, ícono, color, usa sobre, modo de cierre)
+- [x] Categorías predefinidas, incluida "Caja chica"
 - [ ] Catálogo de bancos + bancos personalizados
 
 **Transacciones y movimientos**
-- [ ] Registro de ingresos y egresos con monto, fecha, categoría, banco y descripción
-- [ ] Edición y eliminación de transacciones
+- [x] Registro de ingresos y egresos con monto, fecha, categoría y descripción
+- [x] Edición y eliminación de transacciones
 - [ ] Calendario mensual con detalle por día y filtros
 - [ ] Resumen mensual y comparación básica entre meses
 
 **Plan: plantillas y sobres**
-- [ ] CRUD de plantillas de distribución por porcentajes
-- [ ] Reparto de ingresos (incluidos extras) en sobres
-- [ ] Saldo disponible por categoría con descuento automático
+- [x] CRUD de plantillas de distribución por porcentajes
+- [x] Reparto de ingresos (incluidos extras) en sobres
+- [x] Saldo disponible por categoría con descuento automático
 - [ ] Disponible por día y proyección de fin de mes
 - [ ] Semáforo
 

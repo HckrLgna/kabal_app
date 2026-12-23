@@ -1,20 +1,34 @@
 import 'package:flutter/material.dart';
+import 'package:kabal/models/budget_plan.dart';
+import 'package:kabal/models/category.dart';
+import 'package:kabal/models/category_qr.dart';
 import 'package:kabal/models/category_total.dart';
 import 'package:kabal/models/transaction_entry.dart';
+import 'package:kabal/repositories/category_qr_repository.dart';
+import 'package:kabal/repositories/planning_repository.dart';
 import 'package:kabal/repositories/transaction_repository.dart';
 import 'package:kabal/screens/home_dashboard_screen.dart';
-import 'package:kabal/screens/insights_screen.dart';
 import 'package:kabal/screens/movements_screen.dart';
+import 'package:kabal/screens/plan_screen.dart';
 import 'package:kabal/screens/qr_gallery_screen.dart';
+import 'package:kabal/services/envelope_calculator.dart';
 import 'package:kabal/themes/app_theme.dart';
 import 'package:kabal/widgets/home_bottom_navigation.dart';
 import 'package:kabal/widgets/home_header.dart';
+import 'package:kabal/widgets/category_qr_manager_dialog.dart';
 import 'package:kabal/widgets/transaction_form_sheet.dart';
 
 class KabalApp extends StatefulWidget {
-  const KabalApp({required this.transactionRepository, super.key});
+  const KabalApp({
+    required this.transactionRepository,
+    required this.planningRepository,
+    required this.categoryQrRepository,
+    super.key,
+  });
 
   final TransactionRepository transactionRepository;
+  final PlanningRepository planningRepository;
+  final CategoryQrRepository categoryQrRepository;
 
   @override
   State<KabalApp> createState() => _KabalAppState();
@@ -23,8 +37,13 @@ class KabalApp extends StatefulWidget {
 class _KabalAppState extends State<KabalApp> {
   late final TransactionRepository _transactionRepository =
       widget.transactionRepository;
+  late final PlanningRepository _planningRepository = widget.planningRepository;
+  late final CategoryQrRepository _categoryQrRepository =
+      widget.categoryQrRepository;
   final List<TransactionEntry> _transactions = [];
-  final List<String> _customCategories = [];
+  List<Category> _categories = [];
+  List<CategoryQr> _categoryQrs = [];
+  List<BudgetTemplate> _templates = [];
   DateTime _currentMonth = DateTime.now();
   TransactionFilter _filter = TransactionFilter.all;
   HomeDestination _activeDestination = HomeDestination.dashboard;
@@ -34,10 +53,10 @@ class _KabalAppState extends State<KabalApp> {
   @override
   void initState() {
     super.initState();
-    _loadTransactions();
+    _loadData();
   }
 
-  Future<void> _loadTransactions() async {
+  Future<void> _loadData() async {
     setState(() {
       _isLoading = true;
       _loadError = null;
@@ -45,11 +64,17 @@ class _KabalAppState extends State<KabalApp> {
 
     try {
       final transactions = await _transactionRepository.getAll();
+      final categories = await _planningRepository.getCategories();
+      final templates = await _planningRepository.getTemplates();
+      final categoryQrs = await _categoryQrRepository.getAll();
       if (!mounted) return;
       setState(() {
         _transactions
           ..clear()
           ..addAll(transactions);
+        _categories = categories;
+        _templates = templates;
+        _categoryQrs = categoryQrs;
         _isLoading = false;
       });
     } on Exception catch (error) {
@@ -103,6 +128,12 @@ class _KabalAppState extends State<KabalApp> {
   List<String> get _insights =>
       buildInsights(_monthTransactions, _income, _expense);
 
+  List<EnvelopeSummary> get _envelopes => calculateEnvelopeSummaries(
+    categories: _categories,
+    transactions: _transactions,
+    month: _currentMonth,
+  );
+
   List<TransactionEntry> get _visibleTransactions {
     switch (_filter) {
       case TransactionFilter.all:
@@ -141,12 +172,11 @@ class _KabalAppState extends State<KabalApp> {
           initialType: type,
           initialDate: transaction?.date ?? DateTime.now(),
           transaction: transaction,
-          customCategories: List<String>.from(_customCategories),
-          onAddCustomCategory: (value) {
-            if (_customCategories.contains(value)) return;
-            setState(() {
-              _customCategories.add(value);
-            });
+          categories: _categories,
+          templates: _templates,
+          onManageCategories: () {
+            if (!mounted) return;
+            setState(() => _activeDestination = HomeDestination.plan);
           },
         );
       },
@@ -159,29 +189,122 @@ class _KabalAppState extends State<KabalApp> {
           if (!mounted) return;
           setState(() => _transactions.add(saved));
         } else {
-          final updateResult = await _transactionRepository.update(result);
+          final saved = await _transactionRepository.update(result);
           if (!mounted) return;
           setState(() {
             final index = _transactions.indexWhere(
-              (entry) => entry.id == updateResult.entry.id,
+              (entry) => entry.id == saved.id,
             );
             if (index == -1) {
-              _transactions.add(updateResult.entry);
+              _transactions.add(saved);
             } else {
-              _transactions[index] = updateResult.entry;
+              _transactions[index] = saved;
             }
           });
-          if (!updateResult.previousQrRemoved) {
-            _showMessage(
-              'Movimiento actualizado, pero no se pudo borrar el QR anterior.',
-            );
-          }
         }
       } on Exception catch (error) {
         if (!mounted) return;
         _showMessage('No se pudo guardar el movimiento: $error');
       }
     }
+  }
+
+  Future<void> _saveCategory(Category category) async {
+    final saved = await _planningRepository.saveCategory(category);
+    if (!mounted) return;
+    setState(() {
+      final index = _categories.indexWhere((item) => item.id == saved.id);
+      final updatedCategories = [..._categories];
+      if (index == -1) {
+        updatedCategories.add(saved);
+      } else {
+        updatedCategories[index] = saved;
+      }
+      _categories = updatedCategories;
+      for (var index = 0; index < _transactions.length; index++) {
+        final transaction = _transactions[index];
+        if (transaction.categoryId == saved.id) {
+          _transactions[index] = transaction.copyWith(category: saved.name);
+        }
+      }
+    });
+  }
+
+  Future<bool> _deleteCategory(String categoryId) async {
+    final deleted = await _planningRepository.deleteCategory(categoryId);
+    if (!mounted) return deleted;
+    setState(() {
+      final index = _categories.indexWhere((item) => item.id == categoryId);
+      if (index == -1) return;
+      if (deleted) {
+        _categories = [..._categories]..removeAt(index);
+      } else {
+        _categories[index] = _categories[index].copyWith(isArchived: true);
+      }
+    });
+    return deleted;
+  }
+
+  Future<void> _saveTemplate(BudgetTemplate template) async {
+    final saved = await _planningRepository.saveTemplate(template);
+    if (!mounted) return;
+    setState(() {
+      final index = _templates.indexWhere((item) => item.id == saved.id);
+      final updatedTemplates = [..._templates];
+      if (index == -1) {
+        updatedTemplates.add(saved);
+      } else {
+        updatedTemplates[index] = saved;
+      }
+      _templates = updatedTemplates;
+    });
+  }
+
+  Future<void> _manageCategoryQrs(Category category) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => CategoryQrManagerDialog(
+        category: category,
+        qrs: _categoryQrs
+            .where((qr) => qr.categoryId == category.id)
+            .toList(growable: false),
+        onSave: _saveCategoryQr,
+        onDelete: _deleteCategoryQr,
+      ),
+    );
+  }
+
+  Future<CategoryQrSaveResult> _saveCategoryQr(CategoryQr qr) async {
+    final result = await _categoryQrRepository.save(qr);
+    if (!mounted) return result;
+    setState(() {
+      final index = _categoryQrs.indexWhere((item) => item.id == result.qr.id);
+      final updatedQrs = [..._categoryQrs];
+      if (index == -1) {
+        updatedQrs.add(result.qr);
+      } else {
+        updatedQrs[index] = result.qr;
+      }
+      _categoryQrs = updatedQrs;
+    });
+    return result;
+  }
+
+  Future<bool> _deleteCategoryQr(String id) async {
+    final imageRemoved = await _categoryQrRepository.delete(id);
+    if (!mounted) return imageRemoved;
+    setState(() {
+      _categoryQrs = _categoryQrs.where((qr) => qr.id != id).toList();
+    });
+    return imageRemoved;
+  }
+
+  Future<void> _deleteTemplate(String templateId) async {
+    await _planningRepository.deleteTemplate(templateId);
+    if (!mounted) return;
+    setState(() {
+      _templates = _templates.where((item) => item.id != templateId).toList();
+    });
   }
 
   Future<void> _deleteTransaction(String id) async {
@@ -191,13 +314,8 @@ class _KabalAppState extends State<KabalApp> {
     setState(() {});
 
     try {
-      final qrRemoved = await _transactionRepository.delete(id);
+      await _transactionRepository.delete(id);
       if (!mounted) return;
-      if (!qrRemoved) {
-        _showMessage(
-          'Movimiento eliminado, pero no se pudo borrar su imagen QR.',
-        );
-      }
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -240,9 +358,7 @@ class _KabalAppState extends State<KabalApp> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text(
-                              'No se pudieron cargar los movimientos.',
-                            ),
+                            const Text('No se pudieron cargar los datos.'),
                             const SizedBox(height: 8),
                             Text(
                               _loadError!,
@@ -253,7 +369,7 @@ class _KabalAppState extends State<KabalApp> {
                             ),
                             const SizedBox(height: 16),
                             ElevatedButton(
-                              onPressed: _loadTransactions,
+                              onPressed: _loadData,
                               child: const Text('Reintentar'),
                             ),
                           ],
@@ -271,6 +387,8 @@ class _KabalAppState extends State<KabalApp> {
                           netFlow: _netFlow,
                           savingsRate: _savingsRate,
                           pieData: _pieData,
+                          envelopes: _envelopes,
+                          insights: _insights,
                           onPreviousMonth: () => _changeMonth(-1),
                           onNextMonth: () => _changeMonth(1),
                           onOpenIncome: () =>
@@ -280,6 +398,9 @@ class _KabalAppState extends State<KabalApp> {
                           onGoMovements: () => setState(
                             () =>
                                 _activeDestination = HomeDestination.movements,
+                          ),
+                          onGoPlan: () => setState(
+                            () => _activeDestination = HomeDestination.plan,
                           ),
                         ),
                         MovementsScreen(
@@ -300,16 +421,19 @@ class _KabalAppState extends State<KabalApp> {
                           ),
                           onDelete: _deleteTransaction,
                         ),
-                        QrGalleryScreen(transactions: _transactions),
-                        InsightsScreen(
-                          currentMonth: _currentMonth,
-                          insights: _insights,
-                          totalIncome: _income,
-                          totalExpense: _expense,
-                          netFlow: _netFlow,
-                          savingsRate: _savingsRate,
-                          monthTransactions: _monthTransactions,
-                          pieData: _pieData,
+                        QrGalleryScreen(
+                          qrs: _categoryQrs,
+                          categories: _categories,
+                        ),
+                        PlanScreen(
+                          categories: _categories,
+                          qrs: _categoryQrs,
+                          templates: _templates,
+                          onSaveCategory: _saveCategory,
+                          onDeleteCategory: _deleteCategory,
+                          onManageQrs: _manageCategoryQrs,
+                          onSaveTemplate: _saveTemplate,
+                          onDeleteTemplate: _deleteTemplate,
                         ),
                       ],
                     ),

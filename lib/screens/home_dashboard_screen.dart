@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:kabal/models/category_total.dart';
+import 'package:kabal/models/budget_plan.dart';
 import 'package:kabal/models/transaction_entry.dart';
 import 'package:kabal/themes/app_theme.dart';
+import 'package:kabal/widgets/envelope_overview_card.dart';
 import 'package:kabal/widgets/expense_pie_chart_card.dart';
+import 'package:kabal/widgets/insights_overview_card.dart';
 import 'package:kabal/widgets/month_navigation.dart';
 
 class HomeDashboardScreen extends StatelessWidget {
@@ -14,11 +17,14 @@ class HomeDashboardScreen extends StatelessWidget {
     required this.netFlow,
     required this.savingsRate,
     required this.pieData,
+    required this.envelopes,
+    required this.insights,
     required this.onPreviousMonth,
     required this.onNextMonth,
     required this.onOpenIncome,
     required this.onOpenExpense,
     required this.onGoMovements,
+    required this.onGoPlan,
     super.key,
   });
 
@@ -29,11 +35,14 @@ class HomeDashboardScreen extends StatelessWidget {
   final double netFlow;
   final double savingsRate;
   final List<CategoryTotal> pieData;
+  final List<EnvelopeSummary> envelopes;
+  final List<String> insights;
   final VoidCallback onPreviousMonth;
   final VoidCallback onNextMonth;
   final VoidCallback onOpenIncome;
   final VoidCallback onOpenExpense;
   final VoidCallback onGoMovements;
+  final VoidCallback onGoPlan;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +62,7 @@ class HomeDashboardScreen extends StatelessWidget {
             Expanded(
               child: _MetricCard(
                 title: 'Ingresos',
-                value: formatCopCompact(totalIncome),
+                value: formatBsCompact(totalIncome),
                 valueColor: AppColors.income,
                 icon: Icons.trending_up_rounded,
                 iconColor: AppColors.income,
@@ -67,7 +76,7 @@ class HomeDashboardScreen extends StatelessWidget {
             Expanded(
               child: _MetricCard(
                 title: 'Egresos',
-                value: formatCopCompact(totalExpense),
+                value: formatBsCompact(totalExpense),
                 valueColor: AppColors.expense,
                 icon: Icons.trending_down_rounded,
                 iconColor: AppColors.expense,
@@ -80,8 +89,12 @@ class HomeDashboardScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
+        EnvelopeOverviewCard(envelopes: envelopes, onViewPlan: onGoPlan),
+        const SizedBox(height: 12),
         if (pieData.isNotEmpty) ExpensePieChartCard(pieData: pieData),
         if (pieData.isNotEmpty) const SizedBox(height: 12),
+        InsightsOverviewCard(month: currentMonth, insights: insights),
+        const SizedBox(height: 12),
         _RecentTransactionsCard(
           monthTransactions: monthTransactions,
           onGoMovements: onGoMovements,
@@ -147,7 +160,7 @@ class _HeroCard extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                '${positive ? '+' : ''}${formatCopCompact(netFlow)}',
+                '${positive ? '+' : ''}${formatBsCompact(netFlow)}',
                 style: TextStyle(
                   fontSize: 34,
                   fontWeight: FontWeight.w900,
@@ -384,7 +397,7 @@ class _TransactionCompactRow extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Text(
-                '${transaction.type == TransactionType.income ? '+' : '−'}${formatCopCompact(transaction.amount)}',
+                '${transaction.type == TransactionType.income ? '+' : '−'}${formatBsCompact(transaction.amount)}',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w900,

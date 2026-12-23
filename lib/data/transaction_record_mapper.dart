@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:kabal/models/budget_plan.dart';
 import 'package:kabal/models/transaction_entry.dart';
 
 class TransactionRecordMapper {
@@ -9,9 +12,18 @@ class TransactionRecordMapper {
     'type': entry.type.name,
     'amount': entry.amount,
     'category': entry.category,
+    'category_id': entry.categoryId,
     'description': entry.description,
-    'qr_image_path': entry.qrImagePath,
-    'qr_expiration_date': entry.qrExpirationDate?.millisecondsSinceEpoch,
+    'allocations_json': jsonEncode(
+      entry.allocations
+          .map(
+            (allocation) => {
+              'category_id': allocation.categoryId,
+              'percentage': allocation.percentage,
+            },
+          )
+          .toList(growable: false),
+    ),
   };
 
   static TransactionEntry fromRecord(Map<String, Object?> record) {
@@ -21,13 +33,23 @@ class TransactionRecordMapper {
       type: TransactionType.values.byName(record['type']! as String),
       amount: (record['amount']! as num).toDouble(),
       category: record['category']! as String,
+      categoryId: record['category_id'] as String?,
       description: record['description']! as String,
-      qrImagePath: record['qr_image_path'] as String?,
-      qrExpirationDate: record['qr_expiration_date'] == null
-          ? null
-          : DateTime.fromMillisecondsSinceEpoch(
-              record['qr_expiration_date']! as int,
-            ),
+      allocations: _decodeAllocations(record['allocations_json']),
     );
+  }
+
+  static List<IncomeAllocation> _decodeAllocations(Object? value) {
+    if (value == null) return const [];
+    final records = jsonDecode(value as String) as List<dynamic>;
+    return records
+        .map((record) {
+          final allocation = record as Map<String, dynamic>;
+          return IncomeAllocation(
+            categoryId: allocation['category_id'] as String,
+            percentage: (allocation['percentage'] as num).toDouble(),
+          );
+        })
+        .toList(growable: false);
   }
 }

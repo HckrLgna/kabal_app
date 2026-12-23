@@ -1,12 +1,8 @@
 import 'package:intl/intl.dart';
+import 'package:kabal/models/budget_plan.dart';
+import 'package:kabal/models/transaction_type.dart';
 
-enum TransactionType { income, expense }
-
-enum TransactionFilter { all, income, expense }
-
-extension TransactionTypeX on TransactionType {
-  String get label => this == TransactionType.income ? 'Ingreso' : 'Egreso';
-}
+export 'package:kabal/models/transaction_type.dart';
 
 class TransactionEntry {
   const TransactionEntry({
@@ -16,8 +12,8 @@ class TransactionEntry {
     required this.amount,
     required this.category,
     required this.description,
-    this.qrImagePath,
-    this.qrExpirationDate,
+    this.categoryId,
+    this.allocations = const [],
   });
 
   final String id;
@@ -25,34 +21,22 @@ class TransactionEntry {
   final TransactionType type;
   final double amount;
   final String category;
+  final String? categoryId;
   final String description;
-  final String? qrImagePath;
-  final DateTime? qrExpirationDate;
+  final List<IncomeAllocation> allocations;
+
+  TransactionEntry copyWith({String? category, String? categoryId}) =>
+      TransactionEntry(
+        id: id,
+        date: date,
+        type: type,
+        amount: amount,
+        category: category ?? this.category,
+        categoryId: categoryId ?? this.categoryId,
+        description: description,
+        allocations: allocations,
+      );
 }
-
-const incomeCategories = <String>[
-  'Salario',
-  'Freelance',
-  'Inversiones',
-  'Arriendo recibido',
-  'Ventas',
-  'Bonus',
-  'Otros ingresos',
-];
-
-const expenseCategories = <String>[
-  'Alimentación',
-  'Transporte',
-  'Vivienda',
-  'Salud',
-  'Educación',
-  'Entretenimiento',
-  'Ropa',
-  'Servicios',
-  'Suscripciones',
-  'Restaurantes',
-  'Otros gastos',
-];
 
 const categoryEmoji = <String, String>{
   'Salario': '💼',
@@ -73,17 +57,22 @@ const categoryEmoji = <String, String>{
   'Suscripciones': '📱',
   'Restaurantes': '🍽️',
   'Otros gastos': '📦',
+  'Ahorro': '🐷',
+  'Diversión': '🎉',
+  'Viajes': '✈️',
+  'Emergencias': '🧯',
+  'Caja chica': '🪙',
 };
 
 final moneyFormatter = NumberFormat.currency(
-  locale: 'es_CO',
-  symbol: r'$',
-  decimalDigits: 0,
+  locale: 'es_BO',
+  symbol: 'Bs ',
+  decimalDigits: 2,
 );
 
-String formatCop(num amount) => moneyFormatter.format(amount.round());
+String formatBs(num amount) => moneyFormatter.format(amount);
 
-String formatCopCompact(num amount) {
+String formatBsCompact(num amount) {
   final negative = amount < 0;
   final value = amount.abs();
 
@@ -96,7 +85,7 @@ String formatCopCompact(num amount) {
     raw = value.round().toString();
   }
 
-  return '${negative ? '-' : ''}\$$raw';
+  return '${negative ? '-' : ''}Bs $raw';
 }
 
 String monthLabel(DateTime date) => DateFormat('MMMM yyyy', 'es').format(date);
@@ -202,7 +191,7 @@ List<String> buildInsights(
     insights.add(
       net >= 0
           ? 'Ahorras el ${rate.toStringAsFixed(0)}% de tus ingresos. ${rate >= 20 ? '¡Superaste la meta del 20%!' : 'Meta: llegar al 20%.'}'
-          : 'Déficit de ${formatCopCompact(net.abs())}. Gastos superan ingresos.',
+          : 'Déficit de ${formatBsCompact(net.abs())}. Gastos superan ingresos.',
     );
   }
 
@@ -220,7 +209,7 @@ List<String> buildInsights(
         ? ((top.value / expense) * 100).toStringAsFixed(0)
         : '0';
     insights.add(
-      '"${top.key}" es tu mayor gasto: ${formatCopCompact(top.value)} ($pct% del total).',
+      '"${top.key}" es tu mayor gasto: ${formatBsCompact(top.value)} ($pct% del total).',
     );
   }
 

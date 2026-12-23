@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:kabal/themes/app_theme.dart';
 
-enum HomeDestination { dashboard, movements, qrGallery, analysis }
+enum HomeDestination { dashboard, movements, qrGallery, plan }
 
 class HomeBottomNavigation extends StatelessWidget {
   const HomeBottomNavigation({
@@ -20,8 +20,8 @@ class HomeBottomNavigation extends StatelessWidget {
     const destinations = [
       (HomeDestination.dashboard, 'Inicio', Icons.home_rounded),
       (HomeDestination.movements, 'Movimientos', Icons.receipt_long_outlined),
-      (HomeDestination.qrGallery, 'Mis QRs', Icons.qr_code_2_rounded),
-      (HomeDestination.analysis, 'Análisis', Icons.pie_chart_outline_rounded),
+      (HomeDestination.qrGallery, 'QR', Icons.qr_code_2_rounded),
+      (HomeDestination.plan, 'Plan', Icons.savings_outlined),
     ];
 
     return Container(

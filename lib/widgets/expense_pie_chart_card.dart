@@ -59,7 +59,7 @@ class ExpensePieChartCard extends StatelessWidget {
                 for (var i = 0; i < pieData.length && i < 5; i++) ...[
                   _LegendRow(
                     label: pieData[i].name,
-                    value: formatCopCompact(pieData[i].value),
+                    value: formatBsCompact(pieData[i].value),
                     color: AppColors.palette[i % AppColors.palette.length],
                   ),
                   if (i != 4 && i != pieData.length - 1)

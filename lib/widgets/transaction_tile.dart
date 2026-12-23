@@ -77,13 +77,6 @@ class TransactionTile extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (transaction.qrImagePath != null)
-                    IconButton(
-                      tooltip: 'Ver código QR',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _showDetails(context),
-                      icon: const Icon(Icons.qr_code_rounded, size: 20),
-                    ),
                 ],
               ),
               subtitle: Text(
@@ -98,7 +91,7 @@ class TransactionTile extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '${transaction.type == TransactionType.income ? '+' : '−'}${formatCopCompact(transaction.amount)}',
+                    '${transaction.type == TransactionType.income ? '+' : '−'}${formatBsCompact(transaction.amount)}',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w900,
