@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:kabal/repositories/sqlite_transaction_repository.dart';
 import 'package:kabal/repositories/transaction_repository.dart';
 import 'package:kabal/screens/home_screen.dart';
 
@@ -9,13 +10,13 @@ import 'themes/app_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('es', null);
-  runApp(const KabalBootstrap());
+  runApp(KabalBootstrap(transactionRepository: SqliteTransactionRepository()));
 }
 
 class KabalBootstrap extends StatelessWidget {
-  const KabalBootstrap({super.key, this.transactionRepository});
+  const KabalBootstrap({required this.transactionRepository, super.key});
 
-  final TransactionRepository? transactionRepository;
+  final TransactionRepository transactionRepository;
 
   @override
   Widget build(BuildContext context) {

@@ -1,87 +1,138 @@
-sdssad# Kabal 📊💳
+# Kabal 📊💳
 
-> Kabal casero: control de gastos e ingresos con QRs siempre vigentes a la mano.
+> Tu cabal casero: control de gastos e ingresos con sobres inteligentes y QRs siempre a la mano.
 
 ## 📌 Descripción
 
-**Kabal** es una aplicación móvil desarrollada en Flutter, pensada para trabajadores independientes, comerciantes informales y personas que llevan su economía "a la cabal" — con orden, pero sin complicaciones. Permite registrar ingresos y egresos con categorías personalizables, visualizar el flujo de caja mensual, y —como diferencial clave— asociar códigos QR de pago a transacciones recurrentes con fecha de vigencia, evitando la práctica común de buscar QRs viejos en capturas de pantalla.
+**Kabal** es una aplicación móvil en Flutter pensada para trabajadores independientes, comerciantes informales y personas que llevan su economía "a la cabal": con orden y sin complicaciones. Permite registrar ingresos y egresos, repartir cada ingreso en **sobres por porcentajes** que se descuentan solos al gastar, y tener en cada categoría su **QR de pago o cobro** con fecha de vigencia.
 
-El nombre **Kabal** juega con la jerga boliviana "estar a la cabal" (tener las cuentas claras, estar en orden) y "kabal casero", como quien lleva las cuentas de la casa o el negocio con precisión, sin depender de terceros.
-
-## 🎯 Propuesta de valor
-
-- **Flujo de caja simple y visual**: sabe en segundos cómo le fue en el mes, sin hojas de cálculo.
-- **Categorías con sugerencias, pero 100% personalizables**: colegio, ahorro, mercadería, alquiler de puesto, pasajes, etc.
-- **QRs de pago siempre vigentes**: cada transacción recurrente (mensualidad, alquiler, proveedor) puede tener su propio QR con fecha de expiración y alerta previa al vencimiento.
-- **Liviana y offline-first**: sin backend obligatorio para el MVP, todo funciona de forma local.
-- **Pensada para la informalidad boliviana**: categorías y flujos que reflejan cómo trabaja realmente un comerciante, taxista o profesional independiente local.
+El nombre juega con la jerga boliviana "estar a la cabal" (tener las cuentas claras).
 
 ## 🧩 Problema que resuelve
 
-En Bolivia es común manejar QRs de pago para mensualidades, alquileres o cobros a clientes, pero estos suelen perderse entre capturas de pantalla de WhatsApp o galería, y muchos QRs cambian o expiran sin aviso. Al mismo tiempo, las apps de finanzas personales existentes usan categorías genéricas (Netflix, Spotify, gimnasio) que no reflejan la realidad de quienes trabajan de manera informal o semi-informal. Kabal une ambos problemas en una sola herramienta: control financiero + gestión de comprobantes de pago.
+- Los QRs de pago (colegio, alquiler, proveedores) y de cobro (ventas) se pierden entre capturas de WhatsApp y la galería, y muchos cambian o vencen sin aviso.
+- Las apps de finanzas usan categorías genéricas que no reflejan el trabajo informal o independiente.
+- No hay una forma simple de repartir un sueldo más ingresos extra y saber, en cada momento, cuánto queda para gastar en cada rubro.
+
+## 🎯 Propuesta de valor
+
+- **Sobres por porcentajes**: plantillas personalizables que reparten tus ingresos y se descuentan automáticamente con cada gasto.
+- **Saber cuánto te queda**: saldo disponible por categoría y disponible por día.
+- **Alertas inteligentes**: aviso cuando un sobre se agotará antes de fin de mes, según tu ritmo real de gasto.
+- **QR en cada categoría**: el QR correcto, vigente y a un toque.
+- **Offline-first y liviana**: sin backend en el MVP.
+- **Hecha para Bolivia**: catálogo de bancos locales y categorías de la economía informal.
+
+## 🧭 Diseño de experiencia (Framework Octalysis)
+
+| Core Drive | Aplicación en Kabal | Prioridad |
+|---|---|---|
+| CD1 Significado épico | Identidad de "estar a la cabal" en onboarding y mensajes | Media |
+| CD2 Logro | Barras de progreso por sobre, celebración al cerrar el mes dentro del presupuesto, insignia por QRs vigentes | Alta |
+| CD3 Creatividad | Categorías, colores, plantillas y filtros personalizables | Alta |
+| CD4 Posesión | Cada categoría "guarda" sus QRs y su historial; el usuario construye su propio sistema | Alta |
+| CD5 Influencia social | Compartir QR de cobro con clientes | Post-MVP |
+| CD6 Escasez | "Disponible por día" y cuenta regresiva de vigencia del QR | Media |
+| CD8 Evitar pérdida | Alertas de sobre por agotarse y de QR por vencer | Media |
+| CD7 Imprevisibilidad | Insights sorpresa (ej. "tu mes más ahorrador") | Baja |
+
+**Principio de diseño:** priorizar los drives positivos (CD1-4) y usar los de presión (CD6-8) con moderación, para no generar ansiedad financiera.
+
+## 🧱 Navegación principal
+
+| Pestaña | Contenido |
+|---|---|
+| **Inicio** | Resumen del mes, semáforo de sobres, QRs por vencer |
+| **Movimientos** | Calendario mensual con filtros por categoría y banco; alternable con lista |
+| **QR** | Álbum de QRs filtrable por banco y categoría |
+| **Plan** | Categorías, plantillas y sobres |
+
+## 🗂️ Módulo Categorías (CRUD)
+
+Es la pieza central: de cada categoría cuelgan sus QRs, su porcentaje en las plantillas y su sobre.
+
+- **Crear / editar**: nombre, tipo (ingreso o egreso), ícono y color.
+- **Usa sobre**: solo las categorías de egreso participan en plantillas y sobres.
+- **Cierre de mes**: cada categoría decide si su saldo sobrante se **reinicia** (por defecto) o se **arrastra** al mes siguiente.
+- **Archivar en lugar de eliminar** si la categoría ya tiene transacciones, para no perder el historial.
+- **Predefinidas** editables, incluida "Caja chica".
+- Cada categoría puede tener **uno o varios QRs** (por ejemplo, uno por banco). En ingresos sirve para cobrar (ej. "Venta de zapatos") y en egresos para pagar (ej. "Educación").
+
+## 💼 Módulo Plan: plantillas y sobres
+
+**Plantilla de distribución**: conjunto de categorías de egreso con un porcentaje cada una (ej. Necesidades 50%, Diversión 20%, Ahorro 20%, Inversión 10%). Es personalizable y se pueden guardar varias. La suma no puede superar el 100%; el resto queda "sin asignar".
+
+**Sobres (presupuesto virtual)**
+- Al registrar un ingreso, la app pregunta si se reparte con una plantilla, con otra o si queda libre.
+- El reparto genera una **asignación** por categoría. No crea transacciones reales.
+- **Ingresos extra**: se pueden repartir con la misma plantilla o con otra; las asignaciones del mes se acumulan.
+- **Disponible de una categoría** = arrastre + asignaciones del mes − egresos del mes en esa categoría.
+- **Descuento automático**: al registrar un egreso, el disponible baja solo. Ejemplo: sacas 20 Bs para un helado en "Caja chica" y su saldo se reduce al instante.
+- **Gasto mayor al sobre**: se permite, el saldo queda en negativo y se marca en rojo.
+- **Cierre de mes**: según la configuración de cada categoría, el saldo se reinicia o se arrastra (un saldo negativo también se arrastra si la categoría arrastra).
+
+**Indicadores por sobre**
+- Asignado, gastado y disponible, con barra de progreso.
+- **Disponible por día** = disponible / días restantes del mes.
+- **Proyección de fin de mes** = ritmo de gasto diario × días del mes.
+
+## 🚦 Semáforo y alertas
+
+| Estado | Criterio inicial |
+|---|---|
+| 🟢 Holgado | Gastado < 50% y la proyección no supera lo asignado |
+| 🟡 Atención | Gastado entre 50% y 75%, o proyección cercana al límite |
+| 🟠 Crítico | Gastado entre 75% y 100%, o proyección que supera lo asignado |
+| 🔴 Agotado / excedido | Disponible ≤ 0 |
+
+**Alertas (notificaciones locales)**
+- **Principal, por proyección**: "A este ritmo, tu sobre de Diversión se agota el día 18".
+- **Complementaria, por porcentaje fijo**: al llegar a 75%, 90% y 100%.
+- Para evitar falsas alarmas, la proyección se activa después de unos días de datos del mes.
+- Umbrales y activación ajustables por categoría.
+
+## 🔳 Módulo QR
+
+- **Álbum** de tarjetas con alias, categoría, banco y vigencia, con chips para filtrar por banco y por categoría.
+- **Anillo de estado**: 🟢 vigente · 🟡 por vencer · 🔴 vencido.
+- **Selección múltiple** con pulsación larga (estilo Google Photos): renovar fecha, archivar, mover de categoría o eliminar en lote.
+- **Visor a pantalla completa** con brillo al máximo.
+- **Acceso contextual**: botón "Ver QR" en la categoría y al registrar una transacción.
+- Fecha de expiración opcional (algunos QRs, como el de cobro de tu negocio, no vencen).
+- Notificación local antes del vencimiento (7 días por defecto, configurable).
+
+## 📅 Módulo Movimientos
+
+- Calendario mensual con indicadores por día (verde ingreso, rojo egreso).
+- Al tocar un día se ve el detalle de sus transacciones.
+- Filtros combinables: tipo, categoría y banco.
+
+## 🏦 Bancos
+
+- Catálogo precargado de bancos bolivianos, con color propio.
+- El usuario puede agregar bancos personalizados (billeteras, cooperativas, etc.).
+- Cada transacción y cada QR puede asociarse a un banco.
 
 ## 🚀 Funcionalidades del MVP
 
-- [x] Registro de transacciones (ingreso/egreso) con monto, fecha, categoría y descripción opcional, guardado localmente en SQLite
-- [ ] Categorías predefinidas + creación de categorías personalizadas (nombre, ícono, tipo)
-- [x] Asociación opcional de una imagen QR a cada transacción
-- [x] Definición obligatoria de fecha de vigencia al asociar un QR
-- [ ] Vista de "QR vigente" en pantalla completa, listo para escanear
-- [ ] Notificación local de vencimiento próximo de QR
-- [ ] Resumen mensual: total ingresos, egresos, saldo neto, desglose por categoría
-- [ ] Historial y comparación básica entre meses
-- [x] Consulta, edición y eliminación de transacciones
-- [ ] Meta de ahorro mensual con seguimiento de progreso (opcional en MVP)
+**Categorías y bancos**
+- [ ] CRUD de categorías (nombre, tipo, ícono, color, usa sobre, modo de cierre)
+- [ ] Categorías predefinidas, incluida "Caja chica"
+- [ ] Catálogo de bancos + bancos personalizados
 
-## 🗂️ Modelo de datos (alto nivel)
+**Transacciones y movimientos**
+- [ ] Registro de ingresos y egresos con monto, fecha, categoría, banco y descripción
+- [ ] Edición y eliminación de transacciones
+- [ ] Calendario mensual con detalle por día y filtros
+- [ ] Resumen mensual y comparación básica entre meses
 
-**Transacción**
-- id
-- tipo (ingreso / egreso)
-- monto
-- fecha
-- categoría_id
-- descripción (opcional)
-- qr_imagen_path (nullable; ruta local dentro del almacenamiento privado de la app)
-- qr_vigencia (nullable; obligatoria si se adjunta una imagen QR)
+**Plan: plantillas y sobres**
+- [ ] CRUD de plantillas de distribución por porcentajes
+- [ ] Reparto de ingresos (incluidos extras) en sobres
+- [ ] Saldo disponible por categoría con descuento automático
+- [ ] Disponible por día y proyección de fin de mes
+- [ ] Semáforo
 
-**Categoría**
-- id
-- nombre
-- tipo (ingreso / egreso)
-- ícono
-- es_predefinida (bool)
+## 🤖 Instrucciones para agentes de IA
 
-La imagen del QR se copia al almacenamiento privado de la app y cada movimiento guarda su ruta y fecha de vigencia en SQLite. La asociación es opcional por movimiento.
-
-## 🛠️ Stack técnico (MVP)
-
-- **Framework**: Flutter
-- **Almacenamiento local**: SQLite para transacciones; imágenes QR en el almacenamiento privado de la app
-- **Notificaciones locales**: flutter_local_notifications
-- **Manejo de imágenes**: image_picker (para cargar QR desde galería o cámara)
-- **Sin backend obligatorio**: la app funciona 100% offline en el MVP
-- **Gestión de estado**: `setState` para el MVP; acceso a datos mediante un repositorio inyectable
-
-## 📅 Roadmap futuro (post-MVP)
-
-- 🔲 Escaneo automático de QR con cámara para extraer datos (monto, entidad, referencia)
-- 🔲 Sincronización en la nube y respaldo multi-dispositivo
-- 🔲 Exportación de reportes a Excel / PDF
-- 🔲 Recomendaciones automáticas de ahorro basadas en patrones de gasto
-- 🔲 Modo multiusuario / finanzas compartidas (familiar o de negocio)
-- 🔲 Widgets de inicio rápido (Android home screen) para registrar gasto en un toque
-- 🔲 Integración con BotLocal AI para negocios que ya usan el ecosistema
-
-## 📱 Plataforma objetivo
-
-- Android (Google Play Store) — prioridad MVP
-- iOS — evaluado a futuro según demanda
-
-## 👤 Autor
-
-Proyecto desarrollado por Lgna como parte de portafolio personal / proyecto independiente.
-
-## 📄 Licencia
-
-Por definir.
+Las reglas de arquitectura y desarrollo para asistentes de IA están en [AGENTS.md](./AGENTS.md).
