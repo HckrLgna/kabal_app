@@ -10,11 +10,13 @@ class QrGalleryScreen extends StatefulWidget {
   const QrGalleryScreen({
     required this.qrs,
     required this.categories,
+    required this.onAddQr,
     super.key,
   });
 
   final List<CategoryQr> qrs;
   final List<Category> categories;
+  final VoidCallback onAddQr;
 
   @override
   State<QrGalleryScreen> createState() => _QrGalleryScreenState();
@@ -29,12 +31,11 @@ class _QrGalleryScreenState extends State<QrGalleryScreen> {
     final categoriesById = {
       for (final item in widget.categories) item.id: item,
     };
-    final categoryIds = widget.qrs.map((qr) => qr.categoryId).toSet().toList()
-      ..sort((a, b) {
-        final nameA = categoriesById[a]?.name ?? a;
-        final nameB = categoriesById[b]?.name ?? b;
-        return nameA.toLowerCase().compareTo(nameB.toLowerCase());
-      });
+    final categories =
+        widget.categories.where((category) => !category.isArchived).toList()
+          ..sort(
+            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          );
     final banks =
         widget.qrs
             .map((qr) => qr.bank)
@@ -43,11 +44,16 @@ class _QrGalleryScreenState extends State<QrGalleryScreen> {
             .toSet()
             .toList()
           ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final selectedCategoryId =
+        categories.any((category) => category.id == _selectedCategoryId)
+        ? _selectedCategoryId
+        : null;
+    final selectedBank = banks.contains(_selectedBank) ? _selectedBank : null;
     final filteredQrs =
         widget.qrs.where((qr) {
-          return (_selectedCategoryId == null ||
-                  qr.categoryId == _selectedCategoryId) &&
-              (_selectedBank == null || qr.bank == _selectedBank);
+          return (selectedCategoryId == null ||
+                  qr.categoryId == selectedCategoryId) &&
+              (selectedBank == null || qr.bank == selectedBank);
         }).toList()..sort(
           (a, b) => a.alias.toLowerCase().compareTo(b.alias.toLowerCase()),
         );
@@ -55,33 +61,94 @@ class _QrGalleryScreenState extends State<QrGalleryScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       children: [
-        const Text(
-          'Mis códigos QR',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Álbum de QRs',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              onPressed: widget.onAddQr,
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Agregar QR'),
+            ),
+          ],
         ),
         const SizedBox(height: 6),
         const Text(
           'Códigos guardados en sus categorías.',
           style: TextStyle(color: AppColors.mutedForeground),
         ),
-        if (widget.qrs.isEmpty)
-          _EmptyQrGallery()
-        else ...[
+        if (widget.qrs.isNotEmpty) ...[
           const SizedBox(height: 16),
-          _CategoryFilters(
-            selectedId: _selectedCategoryId,
-            categoryIds: categoryIds,
-            categoriesById: categoriesById,
-            onSelected: (id) => setState(() => _selectedCategoryId = id),
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String?>(
+                  initialValue: selectedBank,
+                  hint: const Text('Todos los bancos'),
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Banco',
+                    prefixIcon: Icon(Icons.account_balance_outlined),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text(
+                        'Todos los bancos',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    for (final bank in banks)
+                      DropdownMenuItem<String?>(
+                        value: bank,
+                        child: Text(bank, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (bank) => setState(() => _selectedBank = bank),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: DropdownButtonFormField<String?>(
+                  initialValue: selectedCategoryId,
+                  hint: const Text('Todas las categorías'),
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Categoría',
+                    prefixIcon: Icon(Icons.category_outlined),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text(
+                        'Todas las categorías',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    for (final category in categories)
+                      DropdownMenuItem<String?>(
+                        value: category.id,
+                        child: Text(
+                          '${category.emoji} ${category.name}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (categoryId) =>
+                      setState(() => _selectedCategoryId = categoryId),
+                ),
+              ),
+            ],
           ),
-          if (banks.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            _BankFilters(
-              banks: banks,
-              selectedBank: _selectedBank,
-              onSelected: (bank) => setState(() => _selectedBank = bank),
-            ),
-          ],
+        ],
+        if (widget.qrs.isEmpty)
+          const _EmptyQrGallery()
+        else ...[
           const SizedBox(height: 14),
           if (filteredQrs.isEmpty)
             const Padding(
@@ -169,88 +236,9 @@ class _QrGalleryScreenState extends State<QrGalleryScreen> {
   }
 }
 
-class _CategoryFilters extends StatelessWidget {
-  const _CategoryFilters({
-    required this.selectedId,
-    required this.categoryIds,
-    required this.categoriesById,
-    required this.onSelected,
-  });
-
-  final String? selectedId;
-  final List<String> categoryIds;
-  final Map<String, Category> categoriesById;
-  final ValueChanged<String?> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          FilterChip(
-            label: const Text('Todas'),
-            selected: selectedId == null,
-            onSelected: (_) => onSelected(null),
-          ),
-          for (final id in categoryIds)
-            Padding(
-              padding: const EdgeInsets.only(left: 6),
-              child: FilterChip(
-                label: Text(_categoryLabel(id)),
-                selected: selectedId == id,
-                onSelected: (_) => onSelected(id),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  String _categoryLabel(String id) {
-    final category = categoriesById[id];
-    return category == null ? id : '${category.emoji} ${category.name}';
-  }
-}
-
-class _BankFilters extends StatelessWidget {
-  const _BankFilters({
-    required this.banks,
-    required this.selectedBank,
-    required this.onSelected,
-  });
-
-  final List<String> banks;
-  final String? selectedBank;
-  final ValueChanged<String?> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          FilterChip(
-            label: const Text('Todos los bancos'),
-            selected: selectedBank == null,
-            onSelected: (_) => onSelected(null),
-          ),
-          for (final bank in banks)
-            Padding(
-              padding: const EdgeInsets.only(left: 6),
-              child: FilterChip(
-                label: Text(bank),
-                selected: selectedBank == bank,
-                onSelected: (_) => onSelected(bank),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _EmptyQrGallery extends StatelessWidget {
+  const _EmptyQrGallery();
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -275,7 +263,7 @@ class _EmptyQrGallery extends StatelessWidget {
           ),
           SizedBox(height: 6),
           Text(
-            'Agrega QRs desde las categorías en Plan.',
+            'Usa “Agregar QR” para elegir una categoría y guardar su código.',
             textAlign: TextAlign.center,
             style: TextStyle(color: AppColors.mutedForeground),
           ),
@@ -312,7 +300,7 @@ class _QrGalleryCard extends StatelessWidget {
     final statusColor = expired
         ? AppColors.expense
         : expiringSoon
-        ? AppColors.amber
+        ? AppColors.warning
         : AppColors.income;
 
     return Material(
@@ -328,7 +316,7 @@ class _QrGalleryCard extends StatelessWidget {
             border: Border.all(color: AppColors.border),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x0A000000),
+                color: AppColors.cardShadow,
                 blurRadius: 12,
                 offset: Offset(0, 4),
               ),

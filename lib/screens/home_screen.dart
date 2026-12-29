@@ -125,9 +125,6 @@ class _KabalAppState extends State<KabalApp> {
         .toList(growable: false);
   }
 
-  List<String> get _insights =>
-      buildInsights(_monthTransactions, _income, _expense);
-
   List<EnvelopeSummary> get _envelopes => calculateEnvelopeSummaries(
     categories: _categories,
     transactions: _transactions,
@@ -274,6 +271,39 @@ class _KabalAppState extends State<KabalApp> {
     );
   }
 
+  Future<void> _chooseCategoryForNewQr() async {
+    final categories = _categories
+        .where((category) => !category.isArchived)
+        .toList(growable: false);
+    if (categories.isEmpty) {
+      _showMessage('Primero crea una categoría para guardar el QR.');
+      setState(() => _activeDestination = HomeDestination.plan);
+      return;
+    }
+
+    final category = await showDialog<Category>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Selecciona una categoría'),
+        children: [
+          for (final item in categories)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(item),
+              child: Row(
+                children: [
+                  Text(item.emoji),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(item.name)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (category == null || !mounted) return;
+    await _manageCategoryQrs(category);
+  }
+
   Future<CategoryQrSaveResult> _saveCategoryQr(CategoryQr qr) async {
     final result = await _categoryQrRepository.save(qr);
     if (!mounted) return result;
@@ -388,7 +418,8 @@ class _KabalAppState extends State<KabalApp> {
                           savingsRate: _savingsRate,
                           pieData: _pieData,
                           envelopes: _envelopes,
-                          insights: _insights,
+                          qrs: _categoryQrs,
+                          categories: _categories,
                           onPreviousMonth: () => _changeMonth(-1),
                           onNextMonth: () => _changeMonth(1),
                           onOpenIncome: () =>
@@ -402,19 +433,20 @@ class _KabalAppState extends State<KabalApp> {
                           onGoPlan: () => setState(
                             () => _activeDestination = HomeDestination.plan,
                           ),
+                          onGoQrGallery: () => setState(
+                            () =>
+                                _activeDestination = HomeDestination.qrGallery,
+                          ),
                         ),
                         MovementsScreen(
                           currentMonth: _currentMonth,
                           visibleTransactions: _visibleTransactions,
+                          categories: _categories,
                           onPreviousMonth: () => _changeMonth(-1),
                           onNextMonth: () => _changeMonth(1),
                           onFilterChanged: (value) =>
                               setState(() => _filter = value),
                           filter: _filter,
-                          onOpenIncome: () =>
-                              _openTransactionForm(TransactionType.income),
-                          onOpenExpense: () =>
-                              _openTransactionForm(TransactionType.expense),
                           onEdit: (transaction) => _openTransactionForm(
                             transaction.type,
                             transaction: transaction,
@@ -424,11 +456,16 @@ class _KabalAppState extends State<KabalApp> {
                         QrGalleryScreen(
                           qrs: _categoryQrs,
                           categories: _categories,
+                          onAddQr: _chooseCategoryForNewQr,
                         ),
                         PlanScreen(
                           categories: _categories,
                           qrs: _categoryQrs,
                           templates: _templates,
+                          envelopes: _envelopes,
+                          currentMonth: _currentMonth,
+                          onPreviousMonth: () => _changeMonth(-1),
+                          onNextMonth: () => _changeMonth(1),
                           onSaveCategory: _saveCategory,
                           onDeleteCategory: _deleteCategory,
                           onManageQrs: _manageCategoryQrs,
@@ -443,10 +480,10 @@ class _KabalAppState extends State<KabalApp> {
       ),
       bottomNavigationBar: HomeBottomNavigation(
         selectedDestination: _activeDestination,
+        onAddTransaction: () => _openTransactionForm(TransactionType.expense),
         onDestinationSelected: (destination) {
           setState(() => _activeDestination = destination);
         },
-        onAddTransaction: () => _openTransactionForm(TransactionType.expense),
       ),
     );
   }

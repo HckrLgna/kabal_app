@@ -6,12 +6,12 @@ import 'package:kabal/themes/app_theme.dart';
 class EnvelopeOverviewCard extends StatelessWidget {
   const EnvelopeOverviewCard({
     required this.envelopes,
-    required this.onViewPlan,
+    this.onViewPlan,
     super.key,
   });
 
   final List<EnvelopeSummary> envelopes;
-  final VoidCallback onViewPlan;
+  final VoidCallback? onViewPlan;
 
   @override
   Widget build(BuildContext context) {
@@ -21,6 +21,13 @@ class EnvelopeOverviewCard extends StatelessWidget {
         color: AppColors.card,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppColors.border),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.cardShadow,
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -28,12 +35,34 @@ class EnvelopeOverviewCard extends StatelessWidget {
           Row(
             children: [
               const Expanded(
-                child: Text(
-                  'Sobres del mes',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Mis sobres',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: 3),
+                    Text(
+                      'Tu presupuesto, categoría por categoría.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.mutedForeground,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              TextButton(onPressed: onViewPlan, child: const Text('Ver plan')),
+              if (onViewPlan != null)
+                TextButton.icon(
+                  onPressed: onViewPlan,
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                  label: const Text('Ver sobres'),
+                ),
             ],
           ),
           if (envelopes.isEmpty)

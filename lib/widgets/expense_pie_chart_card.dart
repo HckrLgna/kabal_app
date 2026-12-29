@@ -18,56 +18,81 @@ class ExpensePieChartCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppColors.border),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 112,
-            height: 112,
-            child: PieChart(
-              PieChartData(
-                startDegreeOffset: -90,
-                centerSpaceRadius: 34,
-                sectionsSpace: 3,
-                pieTouchData: PieTouchData(enabled: false),
-                sections: [
-                  for (var i = 0; i < pieData.length; i++)
-                    PieChartSectionData(
-                      value: pieData[i].value,
-                      color: AppColors.palette[i % AppColors.palette.length],
-                      radius: 50,
-                      showTitle: false,
-                    ),
-                ],
+          const Text(
+            'Gastos por categoría',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 14),
+          if (pieData.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Text(
+                'Los gastos por categoría aparecerán cuando registres un egreso.',
+                style: TextStyle(color: AppColors.mutedForeground),
               ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'DISTRIBUCIÓN DE EGRESOS',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.3,
-                    color: AppColors.mutedForeground,
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final chart = SizedBox(
+                  width: 112,
+                  height: 112,
+                  child: PieChart(
+                    PieChartData(
+                      startDegreeOffset: -90,
+                      centerSpaceRadius: 34,
+                      sectionsSpace: 3,
+                      pieTouchData: PieTouchData(enabled: false),
+                      sections: [
+                        for (var i = 0; i < pieData.length; i++)
+                          PieChartSectionData(
+                            value: pieData[i].value,
+                            color:
+                                AppColors.palette[i % AppColors.palette.length],
+                            radius: 50,
+                            showTitle: false,
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                for (var i = 0; i < pieData.length && i < 5; i++) ...[
-                  _LegendRow(
-                    label: pieData[i].name,
-                    value: formatBsCompact(pieData[i].value),
-                    color: AppColors.palette[i % AppColors.palette.length],
-                  ),
-                  if (i != 4 && i != pieData.length - 1)
-                    const SizedBox(height: 8),
-                ],
-              ],
+                );
+                final legend = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var i = 0; i < pieData.length && i < 5; i++) ...[
+                      _LegendRow(
+                        label: pieData[i].name,
+                        value: formatBsCompact(pieData[i].value),
+                        color: AppColors.palette[i % AppColors.palette.length],
+                      ),
+                      if (i != 4 && i != pieData.length - 1)
+                        const SizedBox(height: 8),
+                    ],
+                  ],
+                );
+
+                if (constraints.maxWidth < 420) {
+                  return Column(
+                    children: [
+                      chart,
+                      const SizedBox(height: 14),
+                      SizedBox(width: double.infinity, child: legend),
+                    ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    chart,
+                    const SizedBox(width: 14),
+                    Expanded(child: legend),
+                  ],
+                );
+              },
             ),
-          ),
         ],
       ),
     );
@@ -106,11 +131,10 @@ class _LegendRow extends StatelessWidget {
         const SizedBox(width: 8),
         Text(
           value,
-          style: TextStyle(
+          style: AppTypography.mono(
             fontSize: 10,
             fontWeight: FontWeight.w800,
             color: color,
-            fontFamily: 'JetBrains Mono',
           ),
         ),
       ],

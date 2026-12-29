@@ -9,9 +9,36 @@ import 'package:kabal/models/transaction_entry.dart';
 import 'package:kabal/repositories/category_qr_repository.dart';
 import 'package:kabal/repositories/planning_repository.dart';
 import 'package:kabal/repositories/transaction_repository.dart';
+import 'package:kabal/widgets/home_bottom_navigation.dart';
+import 'package:kabal/widgets/budget_template_editor_dialog.dart';
 
 void main() {
   setUpAll(() => initializeDateFormatting('es', null));
+
+  testWidgets(
+    'register action is available from the center navigation button',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        KabalBootstrap(
+          transactionRepository: _MemoryTransactionRepository([]),
+          planningRepository: _MemoryPlanningRepository(),
+          categoryQrRepository: _MemoryCategoryQrRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Registrar'), findsNothing);
+      await tester.tap(find.byTooltip('Agregar movimiento'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nuevo movimiento'), findsOneWidget);
+    },
+  );
 
   testWidgets('creates a transaction from the movements list', (tester) async {
     final repository = _MemoryTransactionRepository([]);
@@ -25,7 +52,9 @@ void main() {
     await tester.pumpAndSettle();
 
     await _openMovements(tester);
-    await tester.tap(find.text('Ingreso').first);
+    await tester.tap(find.byTooltip('Agregar movimiento'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ingreso').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, '1200');
     await _scrollFormTo(tester, find.text('Seleccionar...'));
@@ -52,28 +81,45 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Plan').first);
+    await tester.tap(find.text('Plan').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Plan y categorías'), findsOneWidget);
+    expect(
+      tester
+          .widget<HomeBottomNavigation>(find.byType(HomeBottomNavigation))
+          .selectedDestination,
+      HomeDestination.plan,
+    );
+    expect(find.text('Plan'), findsNWidgets(2));
+    expect(find.text('Sobres'), findsOneWidget);
     expect(find.text('Categorías'), findsOneWidget);
     expect(find.text('Plantillas'), findsOneWidget);
+    expect(find.text('Bancos'), findsOneWidget);
+    await tester.tap(find.text('Categorías'));
+    await tester.pumpAndSettle();
     expect(find.text('Agregar categoría'), findsOneWidget);
     await tester.tap(find.text('Plantillas'));
     await tester.pumpAndSettle();
     expect(find.text('Crear plantilla porcentual'), findsOneWidget);
+    await tester.tap(find.text('Bancos'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('TODO: implementar el catálogo'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('shows insights on Inicio and QRs under their category', (
+  testWidgets('hides future insights and shows QRs under their category', (
     tester,
   ) async {
     final qrRepository = _MemoryCategoryQrRepository([
-      const CategoryQr(
+      CategoryQr(
         id: 'qr-rent',
         categoryId: 'income-salary',
         alias: 'QR alquiler',
         bank: 'Banco Unión',
         imagePath: '/missing/qr.png',
+        expirationDate: DateTime.now().add(const Duration(days: 3)),
       ),
     ]);
     await tester.pumpWidget(
@@ -86,14 +132,19 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('Insights del mes'),
-      250,
+      find.text('QRs por vencer'),
+      400,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Insights del mes'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Insights del mes'), findsNothing);
     expect(find.text('Análisis'), findsNothing);
+    expect(find.text('QRs por vencer'), findsOneWidget);
+    expect(find.text('QR alquiler'), findsOneWidget);
 
-    await tester.tap(find.text('Plan').first);
+    await tester.tap(find.text('Plan').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Categorías'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Acciones de Salario'));
     await tester.pumpAndSettle();
@@ -104,11 +155,71 @@ void main() {
     await tester.tap(find.text('Cerrar'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('QR').first);
+    await tester.tap(find.text('QR').last);
     await tester.pumpAndSettle();
     expect(find.text('QR alquiler'), findsOneWidget);
-    expect(find.text('Banco Unión'), findsOneWidget);
+    expect(find.textContaining('Banco Unión'), findsOneWidget);
   });
+
+  testWidgets('gallery QR creation starts by selecting a category', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      KabalBootstrap(
+        transactionRepository: _MemoryTransactionRepository([]),
+        planningRepository: _MemoryPlanningRepository(),
+        categoryQrRepository: _MemoryCategoryQrRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('QR').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Agregar QR').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Selecciona una categoría'), findsOneWidget);
+
+    await tester.tap(find.text('Salud'));
+    await tester.pumpAndSettle();
+    expect(find.text('QRs · Salud'), findsOneWidget);
+    expect(find.text('Agregar QR'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets(
+    'movements show a static calendar and list without quick actions',
+    (tester) async {
+      await tester.pumpWidget(
+        KabalBootstrap(
+          transactionRepository: _MemoryTransactionRepository([_transaction()]),
+          planningRepository: _MemoryPlanningRepository(),
+          categoryQrRepository: _MemoryCategoryQrRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _openMovements(tester);
+
+      expect(
+        find.text(
+          'Calendario de consulta · Próximamente podrás filtrar por día.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Lista'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Calendario de consulta · Próximamente podrás filtrar por día.',
+        ),
+        findsNothing,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Todos los días'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Arriendo'), findsOneWidget);
+    },
+  );
 
   testWidgets('creates a category from Plan', (tester) async {
     final planningRepository = _MemoryPlanningRepository();
@@ -120,13 +231,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Plan').first);
+    await tester.tap(find.text('Plan').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Categorías'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Agregar categoría'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'Mascotas');
-    await tester.ensureVisible(find.text('Guardar'));
     await tester.tap(find.text('Guardar').last);
     await tester.pumpAndSettle();
 
@@ -148,8 +259,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Plan').first);
+    await tester.tap(find.text('Plan').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Plantillas'));
     await tester.pumpAndSettle();
@@ -158,7 +268,19 @@ void main() {
 
     await tester.enterText(find.byType(TextFormField).first, 'Ahorro mensual');
     final savings = find.text('🐷 Ahorro');
-    await tester.ensureVisible(savings);
+    await tester.scrollUntilVisible(
+      savings,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.descendant(
+              of: find.byType(BudgetTemplateEditorDialog),
+              matching: find.byType(ListView),
+            ),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.tap(savings);
     await tester.pumpAndSettle();
     final savingsRow = find
@@ -168,7 +290,6 @@ void main() {
       find.descendant(of: savingsRow, matching: find.byType(TextField)),
       '25',
     );
-    await tester.ensureVisible(find.text('Guardar'));
     await tester.tap(find.text('Guardar').last);
     await tester.pumpAndSettle();
 
@@ -190,6 +311,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await _openMovements(tester);
+    await _openMovementList(tester, find.byTooltip('Acciones del movimiento'));
     await tester.tap(find.byTooltip('Acciones del movimiento'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Editar'));
@@ -220,6 +342,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await _openMovements(tester);
+    await _openMovementList(tester, find.text('Arriendo'));
     await tester.tap(find.text('Arriendo').first);
     await tester.pumpAndSettle();
 
@@ -240,6 +363,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await _openMovements(tester);
+    await _openMovementList(tester, find.byTooltip('Acciones del movimiento'));
     await tester.tap(find.byTooltip('Acciones del movimiento'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Eliminar'));
@@ -248,13 +372,23 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.entries, isEmpty);
-    expect(find.text('Sin movimientos'), findsOneWidget);
+    expect(find.text('No hay movimientos para mostrar.'), findsOneWidget);
   });
 }
 
 Future<void> _openMovements(WidgetTester tester) async {
-  await tester.tap(find.text('Movimientos').first);
+  await tester.tap(find.text('Movimientos').last);
   await tester.pumpAndSettle();
+}
+
+Future<void> _openMovementList(WidgetTester tester, Finder target) async {
+  await tester.tap(find.text('Lista'));
+  await tester.pumpAndSettle();
+  await tester.scrollUntilVisible(
+    target,
+    300,
+    scrollable: find.byType(Scrollable).first,
+  );
 }
 
 Future<void> _scrollFormTo(WidgetTester tester, Finder target) async {
