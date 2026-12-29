@@ -4,14 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 abstract interface class QrImageStorage {
-  Future<String> save(String sourcePath, String transactionId);
+  Future<String> save(String sourcePath, String qrId);
 
   Future<bool> delete(String? imagePath);
 }
 
 class AppQrImageStorage implements QrImageStorage {
   @override
-  Future<String> save(String sourcePath, String transactionId) async {
+  Future<String> save(String sourcePath, String qrId) async {
     final source = File(sourcePath);
     if (!await source.exists()) {
       throw FileSystemException('No se encontró la imagen QR', source.path);
@@ -28,7 +28,7 @@ class AppQrImageStorage implements QrImageStorage {
     final safeExtension = RegExp(r'^[a-z0-9]{1,8}$').hasMatch(extension)
         ? extension
         : 'img';
-    final safeId = transactionId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final safeId = qrId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
     final target = File(
       '${directory.path}${Platform.pathSeparator}'
       '${safeId}_${DateTime.now().microsecondsSinceEpoch}.$safeExtension',

@@ -1,24 +1,26 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:kabal/models/budget_plan.dart';
+import 'package:kabal/models/category.dart';
 import 'package:kabal/models/transaction_entry.dart';
 import 'package:kabal/themes/app_theme.dart';
-import 'package:kabal/widgets/qr_attachment_field.dart';
+import 'package:kabal/widgets/income_distribution_field.dart';
 
 class TransactionFormSheet extends StatefulWidget {
   const TransactionFormSheet({
     required this.initialType,
     required this.initialDate,
-    required this.customCategories,
-    required this.onAddCustomCategory,
+    required this.categories,
+    required this.templates,
+    required this.onManageCategories,
     this.transaction,
     super.key,
   });
 
   final TransactionType initialType;
   final DateTime initialDate;
-  final List<String> customCategories;
-  final ValueChanged<String> onAddCustomCategory;
+  final List<Category> categories;
+  final List<BudgetTemplate> templates;
+  final VoidCallback onManageCategories;
   final TransactionEntry? transaction;
 
   @override
@@ -29,14 +31,12 @@ class _TransactionFormSheetState extends State<TransactionFormSheet> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _descriptionController = TextEditingController();
-  final _customCategoryController = TextEditingController();
-
   late TransactionType _type;
   late DateTime _selectedDate;
-  late List<String> _localCustomCategories;
-  String? _selectedCategory;
-  String? _qrImagePath;
-  DateTime? _qrExpirationDate;
+  String? _selectedCategoryId;
+  String? _selectedTemplateId;
+  bool _preserveExistingAllocations = false;
+  bool _distributionChanged = false;
 
   bool get _isEditing => widget.transaction != null;
 
@@ -46,45 +46,98 @@ class _TransactionFormSheetState extends State<TransactionFormSheet> {
     final transaction = widget.transaction;
     _type = transaction?.type ?? widget.initialType;
     _selectedDate = transaction?.date ?? widget.initialDate;
-    _localCustomCategories = [...widget.customCategories];
-    if (transaction != null &&
-        ![
-          ...incomeCategories,
-          ...expenseCategories,
-        ].contains(transaction.category) &&
-        !_localCustomCategories.contains(transaction.category)) {
-      _localCustomCategories.add(transaction.category);
-    }
-    _selectedCategory = transaction?.category;
+    _selectedCategoryId = transaction == null
+        ? null
+        : transaction.categoryId ??
+              _categoryIdForName(transaction.category, transaction.type);
+    final matchingTemplate = transaction == null
+        ? null
+        : _matchingTemplate(transaction.allocations);
+    _selectedTemplateId = matchingTemplate?.id;
+    _preserveExistingAllocations =
+        transaction != null &&
+        transaction.allocations.isNotEmpty &&
+        matchingTemplate == null;
     _amountController.text = transaction?.amount.toString() ?? '';
     _descriptionController.text = transaction?.description ?? '';
-    _qrImagePath = transaction?.qrImagePath;
-    _qrExpirationDate = transaction?.qrExpirationDate;
   }
 
   @override
   void dispose() {
     _amountController.dispose();
     _descriptionController.dispose();
-    _customCategoryController.dispose();
     super.dispose();
   }
 
-  List<String> get _availableCategories => [
-    ...(_type == TransactionType.income ? incomeCategories : expenseCategories),
-    ..._localCustomCategories,
-  ];
+  List<Category> get _availableCategories => widget.categories
+      .where(
+        (category) =>
+            category.type == _type &&
+            (!category.isArchived ||
+                category.id == widget.transaction?.categoryId ||
+                (widget.transaction?.categoryId == null &&
+                    category.name == widget.transaction?.category)),
+      )
+      .toList(growable: false);
 
-  void _addCustomCategory() {
-    final value = _customCategoryController.text.trim();
-    if (value.isEmpty || _localCustomCategories.contains(value)) return;
+  Category? get _selectedCategory {
+    for (final category in _availableCategories) {
+      if (category.id == _selectedCategoryId ||
+          (widget.transaction?.categoryId == null &&
+              category.name == widget.transaction?.category)) {
+        return category;
+      }
+    }
+    return null;
+  }
 
+  String? _categoryIdForName(String name, TransactionType type) {
+    for (final category in widget.categories) {
+      if (category.name == name && category.type == type) return category.id;
+    }
+    return null;
+  }
+
+  BudgetTemplate? _matchingTemplate(List<IncomeAllocation> allocations) {
+    for (final template in widget.templates) {
+      if (template.allocations.length != allocations.length) continue;
+      final matches = template.allocations.every(
+        (templateAllocation) => allocations.any(
+          (allocation) =>
+              allocation.categoryId == templateAllocation.categoryId &&
+              (allocation.percentage - templateAllocation.percentage).abs() <
+                  0.000001,
+        ),
+      );
+      if (matches) return template;
+    }
+    return null;
+  }
+
+  List<IncomeAllocation> get _selectedAllocations {
+    if (_type != TransactionType.income) return const [];
+    if (!_distributionChanged && widget.transaction != null) {
+      return widget.transaction!.allocations;
+    }
+    if (_selectedTemplateId != null) {
+      for (final template in widget.templates) {
+        if (template.id == _selectedTemplateId) return template.allocations;
+      }
+    }
+    if (_preserveExistingAllocations) {
+      return widget.transaction?.allocations ?? const [];
+    }
+    return const [];
+  }
+
+  void _selectTemplate(String? value) {
     setState(() {
-      _localCustomCategories = [..._localCustomCategories, value];
-      _selectedCategory = value;
-      _customCategoryController.clear();
+      _selectedTemplateId = value == null || value.isEmpty || value == '_saved_'
+          ? null
+          : value;
+      _preserveExistingAllocations = value == '_saved_';
+      _distributionChanged = true;
     });
-    widget.onAddCustomCategory(value);
   }
 
   Future<void> _pickDate() async {
@@ -93,52 +146,15 @@ class _TransactionFormSheetState extends State<TransactionFormSheet> {
       initialDate: _selectedDate,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
-      locale: const Locale('es', 'CO'),
+      locale: const Locale('es', 'BO'),
     );
     if (picked != null) setState(() => _selectedDate = picked);
   }
 
-  Future<void> _pickQrImage() async {
-    try {
-      final image = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1600,
-        imageQuality: 85,
-      );
-      if (image == null || !mounted) return;
-      setState(() {
-        _qrImagePath = image.path;
-        _qrExpirationDate = null;
-      });
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo seleccionar la imagen: $error')),
-      );
-    }
-  }
-
-  Future<void> _pickQrExpirationDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _qrExpirationDate ?? DateTime.now(),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-      locale: const Locale('es', 'CO'),
-      helpText: 'Vigencia del QR',
-    );
-    if (picked != null) setState(() => _qrExpirationDate = picked);
-  }
-
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedCategory == null || _selectedCategory!.trim().isEmpty) return;
-    if (_qrImagePath != null && _qrExpirationDate == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Selecciona la vigencia del QR.')),
-      );
-      return;
-    }
+    final category = _selectedCategory;
+    if (category == null) return;
 
     final amount =
         double.tryParse(_amountController.text.replaceAll(',', '.')) ?? 0;
@@ -155,10 +171,10 @@ class _TransactionFormSheetState extends State<TransactionFormSheet> {
         ),
         type: _type,
         amount: amount,
-        category: _selectedCategory!,
+        category: category.name,
+        categoryId: category.id,
         description: _descriptionController.text.trim(),
-        qrImagePath: _qrImagePath,
-        qrExpirationDate: _qrExpirationDate,
+        allocations: _selectedAllocations,
       ),
     );
   }
@@ -236,8 +252,10 @@ class _TransactionFormSheetState extends State<TransactionFormSheet> {
                       _type = index == 0
                           ? TransactionType.income
                           : TransactionType.expense;
-                      if (!_availableCategories.contains(_selectedCategory)) {
-                        _selectedCategory = null;
+                      if (!_availableCategories.any(
+                        (category) => category.id == _selectedCategoryId,
+                      )) {
+                        _selectedCategoryId = null;
                       }
                     });
                   },
@@ -263,46 +281,51 @@ class _TransactionFormSheetState extends State<TransactionFormSheet> {
                 const _FieldLabel('Categoría'),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  key: ValueKey('${_type.name}:${_selectedCategory ?? ''}'),
-                  initialValue: _selectedCategory,
+                  key: ValueKey('${_type.name}:${_selectedCategoryId ?? ''}'),
+                  initialValue: _selectedCategoryId,
                   items: _availableCategories
                       .map(
                         (category) => DropdownMenuItem(
-                          value: category,
-                          child: Text(
-                            '${categoryEmoji[category] ?? ''} $category'.trim(),
-                          ),
+                          value: category.id,
+                          child: Text('${category.emoji} ${category.name}'),
                         ),
                       )
                       .toList(),
                   onChanged: (value) =>
-                      setState(() => _selectedCategory = value),
+                      setState(() => _selectedCategoryId = value),
                   decoration: const InputDecoration(hintText: 'Seleccionar...'),
                   validator: (value) => value == null || value.isEmpty
                       ? 'Selecciona una categoría'
                       : null,
                 ),
-                const SizedBox(height: 12),
-                _buildCustomCategoryField(),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      widget.onManageCategories();
+                    },
+                    icon: const Icon(Icons.tune_rounded, size: 16),
+                    label: const Text('Gestionar categorías y QRs'),
+                  ),
+                ),
+                if (_type == TransactionType.income) ...[
+                  const SizedBox(height: 4),
+                  IncomeDistributionField(
+                    templates: widget.templates,
+                    selectedTemplateId: _selectedTemplateId,
+                    preserveExistingAllocations: _preserveExistingAllocations,
+                    savedAllocations:
+                        widget.transaction?.allocations ?? const [],
+                    onChanged: _selectTemplate,
+                  ),
+                ],
                 const SizedBox(height: 12),
                 TextField(
                   controller: _descriptionController,
                   decoration: const InputDecoration(
                     hintText: 'Descripción (opcional)...',
                   ),
-                ),
-                const SizedBox(height: 12),
-                QrAttachmentField(
-                  imagePath: _qrImagePath,
-                  expirationDate: _qrExpirationDate,
-                  onSelectImage: _pickQrImage,
-                  onSelectExpiration: _pickQrExpirationDate,
-                  onRemove: () {
-                    setState(() {
-                      _qrImagePath = null;
-                      _qrExpirationDate = null;
-                    });
-                  },
                 ),
                 const SizedBox(height: 12),
                 _buildDateField(),
@@ -351,7 +374,7 @@ class _TransactionFormSheetState extends State<TransactionFormSheet> {
       child: Column(
         children: [
           const Text(
-            'Monto COP',
+            'Monto (Bs)',
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w800,
@@ -389,38 +412,6 @@ class _TransactionFormSheetState extends State<TransactionFormSheet> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildCustomCategoryField() {
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: _customCategoryController,
-            decoration: const InputDecoration(hintText: 'Nueva categoría...'),
-            onSubmitted: (_) => _addCustomCategory(),
-          ),
-        ),
-        const SizedBox(width: 10),
-        SizedBox(
-          width: 52,
-          height: 52,
-          child: ElevatedButton(
-            onPressed: _addCustomCategory,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.muted,
-              foregroundColor: AppColors.mutedForeground,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-                side: const BorderSide(color: AppColors.border),
-              ),
-              padding: EdgeInsets.zero,
-            ),
-            child: const Icon(Icons.tag_rounded, size: 18),
-          ),
-        ),
-      ],
     );
   }
 

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:kabal/models/transaction_entry.dart';
 import 'package:kabal/themes/app_theme.dart';
@@ -13,13 +11,6 @@ class TransactionDetailsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final isIncome = transaction.type == TransactionType.income;
     final accent = isIncome ? AppColors.income : AppColors.expense;
-    final expiration = transaction.qrExpirationDate;
-    final isQrExpired =
-        expiration != null &&
-        DateUtils.dateOnly(
-          expiration,
-        ).isBefore(DateUtils.dateOnly(DateTime.now()));
-
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.card,
@@ -78,7 +69,7 @@ class TransactionDetailsSheet extends StatelessWidget {
                 ],
               ),
               Text(
-                '${transaction.type.label} · ${formatCop(transaction.amount)}',
+                '${transaction.type.label} · ${formatBs(transaction.amount)}',
                 style: TextStyle(
                   color: accent,
                   fontWeight: FontWeight.w800,
@@ -88,39 +79,6 @@ class TransactionDetailsSheet extends StatelessWidget {
               const SizedBox(height: 16),
               _DetailRow(label: 'Fecha', value: longDayLabel(transaction.date)),
               _DetailRow(label: 'Categoría', value: transaction.category),
-              if (transaction.qrImagePath case final imagePath?) ...[
-                const SizedBox(height: 12),
-                const Text(
-                  'Código QR asociado',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 8),
-                Center(
-                  child: InteractiveViewer(
-                    child: Image.file(
-                      File(imagePath),
-                      height: 260,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, _, _) => const SizedBox(
-                        height: 120,
-                        child: Center(
-                          child: Icon(Icons.broken_image_outlined, size: 40),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (expiration != null)
-                  Text(
-                    isQrExpired
-                        ? 'QR vencido desde ${longDayLabel(expiration)}'
-                        : 'Vigente hasta ${longDayLabel(expiration)}',
-                    style: TextStyle(
-                      color: isQrExpired ? AppColors.expense : AppColors.income,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-              ],
             ],
           ),
         ),

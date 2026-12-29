@@ -5,17 +5,7 @@ abstract interface class TransactionRepository {
 
   Future<TransactionEntry> create(TransactionEntry entry);
 
-  Future<TransactionUpdateResult> update(TransactionEntry entry);
+  Future<TransactionEntry> update(TransactionEntry entry);
 
-  Future<bool> delete(String id);
-}
-
-class TransactionUpdateResult {
-  const TransactionUpdateResult({
-    required this.entry,
-    required this.previousQrRemoved,
-  });
-
-  final TransactionEntry entry;
-  final bool previousQrRemoved;
+  Future<void> delete(String id);
 }
