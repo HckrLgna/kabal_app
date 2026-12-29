@@ -205,7 +205,7 @@ class _TransactionFormSheetState extends State<TransactionFormSheet> {
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.mutedForeground.withOpacity(0.3),
+                      color: AppColors.mutedForeground.withValues(alpha: 0.3),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
@@ -241,12 +241,12 @@ class _TransactionFormSheetState extends State<TransactionFormSheet> {
                       (_type == TransactionType.income
                               ? AppColors.income
                               : AppColors.expense)
-                          .withOpacity(0.35),
+                          .withValues(alpha: 0.35),
                   fillColor:
                       (_type == TransactionType.income
                               ? AppColors.income
                               : AppColors.expense)
-                          .withOpacity(0.12),
+                          .withValues(alpha: 0.12),
                   onPressed: (index) {
                     setState(() {
                       _type = index == 0
@@ -283,11 +283,16 @@ class _TransactionFormSheetState extends State<TransactionFormSheet> {
                 DropdownButtonFormField<String>(
                   key: ValueKey('${_type.name}:${_selectedCategoryId ?? ''}'),
                   initialValue: _selectedCategoryId,
+                  isExpanded: true,
                   items: _availableCategories
                       .map(
                         (category) => DropdownMenuItem(
                           value: category.id,
-                          child: Text('${category.emoji} ${category.name}'),
+                          child: Text(
+                            '${category.emoji} ${category.name}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       )
                       .toList(),
@@ -387,13 +392,12 @@ class _TransactionFormSheetState extends State<TransactionFormSheet> {
             controller: _amountController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: AppTypography.mono(
               fontSize: 34,
               fontWeight: FontWeight.w800,
               color: _type == TransactionType.income
                   ? AppColors.income
                   : AppColors.expense,
-              fontFamily: 'JetBrains Mono',
             ),
             decoration: const InputDecoration(
               hintText: '0',

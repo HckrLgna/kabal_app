@@ -16,19 +16,32 @@ class MonthNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final monoStyle = const TextStyle(
-      fontSize: 14,
-      fontWeight: FontWeight.w800,
-      fontFamily: 'JetBrains Mono',
-    );
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        _HeaderAction(icon: Icons.chevron_left_rounded, onTap: onPrevious),
-        Text(monthLabel(month), style: monoStyle),
-        _HeaderAction(icon: Icons.chevron_right_rounded, onTap: onNext),
-      ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          _HeaderAction(icon: Icons.chevron_left_rounded, onTap: onPrevious),
+          const Icon(
+            Icons.calendar_month_rounded,
+            size: 17,
+            color: AppColors.leaf,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              monthLabel(month),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+          ),
+          _HeaderAction(icon: Icons.chevron_right_rounded, onTap: onNext),
+        ],
+      ),
     );
   }
 }
@@ -48,10 +61,10 @@ class _HeaderAction extends StatelessWidget {
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color: AppColors.muted,
+          color: Colors.transparent,
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Icon(icon, size: 18, color: AppColors.mutedForeground),
+        child: Icon(icon, size: 19, color: AppColors.mutedForeground),
       ),
     );
   }

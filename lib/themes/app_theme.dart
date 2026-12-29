@@ -2,33 +2,51 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppColors {
-  static const background = Color.fromARGB(255, 242, 242, 244);
-  static const foreground = Color(0xFF171717);
+  static const background = Color(0xFFF7F8F4);
+  static const foreground = Color(0xFF1E2B23);
   static const card = Color(0xFFFFFFFF);
-  static const muted = Color(0xFFF1F2F4);
-  static const mutedForeground = Color(0xFF6B7280);
-  static const primary = Color(0xFF111111);
-  static const accent = Color(0xFF111111);
-  static const income = Color(0xFF16A34A);
-  static const expense = Color(0xFFDC2626);
-  static const sky = Color(0xFF38BDF8);
-  static const amber = Color(0xFFFBBF24);
-  static const pink = Color(0xFFF472B6);
-  static const mint = Color(0xFF34D399);
-  static const lavender = Color(0xFFA78BFA);
-  static const cyan = Color(0xFF7DD3FC);
-  static const border = Color(0xFFE1E4E8);
+  static const muted = Color(0xFFEDF0EB);
+  static const mutedForeground = Color(0xFF526156);
+  static const primary = Color(0xFF203B2C);
+  static const accent = Color(0xFFCBF180);
+  static const income = Color(0xFF286343);
+  static const expense = Color(0xFFA03937);
+  static const sky = Color(0xFF78A0EE);
+  static const amber = Color(0xFFE89958);
+  static const warning = Color(0xFF77531A);
+  static const pink = Color(0xFFE385A4);
+  static const mint = Color(0xFF6CB88E);
+  static const lavender = Color(0xFF9874E3);
+  static const lime = Color(0xFFA8CE62);
+  static const border = Color(0xFFE3E9E1);
+  static const selected = Color(0xFFEAF3DC);
+  static const selectedForeground = Color(0xFF335122);
+  static const forest = Color(0xFF203B2C);
+  static const leaf = Color(0xFF286343);
+  static const cardShadow = Color(0x05243D2B);
 
   static const palette = <Color>[
-    income,
-    primary,
-    sky,
-    amber,
-    pink,
-    mint,
     lavender,
-    cyan,
+    amber,
+    mint,
+    sky,
+    pink,
+    lime,
   ];
+}
+
+class AppTypography {
+  static TextStyle mono({
+    double? fontSize,
+    FontWeight? fontWeight,
+    Color? color,
+    double? height,
+  }) => GoogleFonts.jetBrainsMono(
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    color: color,
+    height: height,
+  );
 }
 
 ThemeData buildAppTheme() {
@@ -49,7 +67,7 @@ ThemeData buildAppTheme() {
       onSurface: AppColors.foreground,
       onPrimary: Colors.white,
       onSecondary: AppColors.foreground,
-      onError: Colors.black,
+      onError: Colors.white,
       outline: AppColors.border,
     ),
     textTheme: textTheme,
@@ -71,12 +89,14 @@ ThemeData buildAppTheme() {
     ),
     chipTheme: ChipThemeData(
       backgroundColor: AppColors.muted,
-      selectedColor: AppColors.primary.withOpacity(0.16),
+      selectedColor: AppColors.selected,
       disabledColor: AppColors.muted,
       side: const BorderSide(color: AppColors.border),
-      labelStyle: textTheme.labelMedium?.copyWith(color: AppColors.foreground),
+      labelStyle: textTheme.labelMedium?.copyWith(
+        color: AppColors.mutedForeground,
+      ),
       secondaryLabelStyle: textTheme.labelMedium?.copyWith(
-        color: AppColors.foreground,
+        color: AppColors.selectedForeground,
       ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
@@ -85,7 +105,7 @@ ThemeData buildAppTheme() {
       filled: true,
       fillColor: AppColors.muted,
       hintStyle: textTheme.bodyMedium?.copyWith(
-        color: AppColors.mutedForeground.withOpacity(0.6),
+        color: AppColors.mutedForeground.withValues(alpha: 0.6),
       ),
       labelStyle: textTheme.bodyMedium?.copyWith(
         color: AppColors.mutedForeground,
@@ -100,7 +120,9 @@ ThemeData buildAppTheme() {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: BorderSide(color: AppColors.primary.withOpacity(0.6)),
+        borderSide: BorderSide(
+          color: AppColors.primary.withValues(alpha: 0.6),
+        ),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
