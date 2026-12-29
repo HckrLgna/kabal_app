@@ -124,96 +124,167 @@ class _BudgetTemplateEditorDialogState
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(
-        widget.template == null ? 'Nueva plantilla' : 'Editar plantilla',
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
       ),
-      content: SizedBox(
-        width: 440,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
+      decoration: const BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
+          child: Form(
+            key: _formKey,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                TextFormField(
-                  controller: _nameController,
-                  autofocus: true,
-                  inputFormatters: [LengthLimitingTextInputFormatter(32)],
-                  decoration: const InputDecoration(labelText: 'Nombre'),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Ingresa un nombre.'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                for (final category in widget.categories)
-                  Row(
+                Expanded(
+                  child: ListView(
                     children: [
-                      Expanded(
-                        child: CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          value: _selectedCategoryIds.contains(category.id),
-                          title: Text('${category.emoji} ${category.name}'),
-                          onChanged: (selected) =>
-                              _toggleCategory(category.id, selected ?? false),
+                      Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: AppColors.mutedForeground.withValues(
+                              alpha: 0.3,
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
                         ),
                       ),
-                      SizedBox(
-                        width: 90,
-                        child: TextField(
-                          controller: _percentageControllers[category.id],
-                          enabled: _selectedCategoryIds.contains(category.id),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              widget.template == null
+                                  ? 'Nueva plantilla'
+                                  : 'Editar plantilla',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'^\d{0,3}[,.]?\d{0,2}'),
+                          IconButton(
+                            tooltip: 'Cerrar',
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: _nameController,
+                        autofocus: true,
+                        inputFormatters: [LengthLimitingTextInputFormatter(32)],
+                        decoration: const InputDecoration(labelText: 'Nombre'),
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                            ? 'Ingresa un nombre.'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      for (final category in widget.categories)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Material(
+                                color: AppColors.card,
+                                child: CheckboxListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  value: _selectedCategoryIds.contains(
+                                    category.id,
+                                  ),
+                                  title: Text(
+                                    '${category.emoji} ${category.name}',
+                                  ),
+                                  onChanged: (selected) => _toggleCategory(
+                                    category.id,
+                                    selected ?? false,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 90,
+                              child: TextField(
+                                controller: _percentageControllers[category.id],
+                                enabled: _selectedCategoryIds.contains(
+                                  category.id,
+                                ),
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.allow(
+                                    RegExp(r'^\d{0,3}[,.]?\d{0,2}'),
+                                  ),
+                                ],
+                                decoration: const InputDecoration(
+                                  suffixText: '%',
+                                  isDense: true,
+                                ),
+                                onChanged: (_) => setState(() {
+                                  _percentageError = null;
+                                }),
+                              ),
                             ),
                           ],
-                          decoration: const InputDecoration(
-                            suffixText: '%',
-                            isDense: true,
+                        ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          'Total: ${_totalPercentage.toStringAsFixed(1)}% / 100%',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: _totalPercentage > 100
+                                ? AppColors.expense
+                                : AppColors.mutedForeground,
                           ),
-                          onChanged: (_) => setState(() {
-                            _percentageError = null;
-                          }),
                         ),
                       ),
+                      if (_percentageError != null)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _percentageError!,
+                            style: const TextStyle(color: AppColors.expense),
+                          ),
+                        ),
                     ],
                   ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    'Total: ${_totalPercentage.toStringAsFixed(1)}% / 100%',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: _totalPercentage > 100
-                          ? AppColors.expense
-                          : AppColors.mutedForeground,
-                    ),
-                  ),
                 ),
-                if (_percentageError != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      _percentageError!,
-                      style: const TextStyle(color: AppColors.expense),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Cancelar'),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _save,
+                        child: const Text('Guardar'),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(onPressed: _save, child: const Text('Guardar')),
-      ],
     );
   }
 }

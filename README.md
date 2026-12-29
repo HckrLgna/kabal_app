@@ -42,10 +42,39 @@ El nombre juega con la jerga boliviana "estar a la cabal" (tener las cuentas cla
 
 | Pestaña | Contenido |
 |---|---|
-| **Inicio** | Resumen del mes, insights, sobres y QRs por vencer |
-| **Movimientos** | Calendario mensual con filtros por categoría y banco; alternable con lista |
+| **Inicio** | Saludo según la hora local, balance del mes, sobres, QRs por vencer y movimientos recientes |
+| **Movimientos** | Calendario mensual de consulta, lista diaria y filtros por tipo/categoría |
 | **QR** | Álbum de QRs filtrable por banco y categoría |
-| **Plan** | Categorías, plantillas y sobres |
+| **Plan** | Sobres, categorías, plantillas y espacio reservado para Bancos |
+
+En móvil, las cuatro pestañas se muestran en la navegación inferior y el botón central `+` abre el registro de movimientos. La campana permanece en la cabecera; por ahora muestra un aviso informativo y no programa notificaciones.
+
+## 🎨 Identidad visual
+
+La referencia de diseño es [`figma/AsistenteDeFlujoDeCaja/`](./figma/AsistenteDeFlujoDeCaja/). Flutter comparte sus tokens visuales principales:
+
+| Uso | Valor |
+|---|---|
+| Fondo | `#F7F8F4` |
+| Superficies y tarjetas | `#FFFFFF` |
+| Texto principal | `#1E2B23` |
+| Texto secundario | `#526156` |
+| Bordes | `#E3E9E1` |
+| Verde bosque / acción principal | `#203B2C` |
+| Verde hoja / ingresos | `#286343` |
+| Lima de acento | `#CBF180` |
+| Egresos / pérdida | `#A03937` |
+
+La tipografía de interfaz es **Plus Jakarta Sans** y los importes y datos tabulares usan **JetBrains Mono**. Las superficies usan bordes suaves, radios amplios y sombras discretas; el verde lima se reserva para resaltar estados y acciones, no para grandes bloques de texto.
+
+## 🧭 Flujos implementados en Flutter
+
+- **Inicio**: consultar el balance y su evolución, cambiar de mes, revisar sobres, gastos por categoría, QRs próximos a vencer y movimientos recientes.
+- **Movimientos**: registrar, consultar, filtrar por tipo/categoría, editar y eliminar ingresos y egresos. El calendario es estático; la selección de días queda pendiente. El registro de ingresos conserva las asignaciones porcentuales como instantánea.
+- **Plan**: consultar sobres; crear, editar y archivar categorías; gestionar sus QRs; crear, editar y eliminar plantillas cuya asignación no supera el 100%. La pestaña Bancos está reservada y marcada como pendiente.
+- **QR**: consultar el álbum, filtrar por categoría o banco mediante listas desplegables, iniciar el alta desde la galería, revisar vigencia y abrir la imagen.
+
+La carpeta Figma también presenta vistas y casos de uso que aún no están completos en la app. Se mantienen como referencia, no como funcionalidades disponibles: interacción y detalle diario del calendario, filtro bancario de movimientos, CRUD y catálogo de bancos, notificaciones locales, proyección diaria y semáforo de sobres, acciones múltiples y visor QR a pantalla completa, y análisis/insights generados con IA.
 
 ## 💱 Moneda
 
@@ -83,6 +112,8 @@ Es la pieza central: de cada categoría cuelgan sus QRs, su porcentaje en las pl
 
 ## 🚦 Semáforo y alertas
 
+Estas vistas y notificaciones son parte del diseño futuro; todavía no se ofrecen como alertas activas en Flutter.
+
 | Estado | Criterio inicial |
 |---|---|
 | 🟢 Holgado | Gastado < 50% y la proyección no supera lo asignado |
@@ -98,7 +129,7 @@ Es la pieza central: de cada categoría cuelgan sus QRs, su porcentaje en las pl
 
 ## 🔳 Módulo QR
 
-- **Álbum** de tarjetas con alias, categoría, banco opcional y vigencia opcional, con chips para filtrar por banco y por categoría.
+- **Álbum** de tarjetas con alias, categoría, banco opcional y vigencia opcional; los filtros actuales son listas desplegables para banco y categoría.
 - **Anillo de estado**: 🟢 vigente · 🟡 por vencer · 🔴 vencido.
 - **Selección múltiple** con pulsación larga (estilo Google Photos): renovar fecha, archivar, mover de categoría o eliminar en lote.
 - **Visor a pantalla completa** con brillo al máximo.
@@ -106,29 +137,30 @@ Es la pieza central: de cada categoría cuelgan sus QRs, su porcentaje en las pl
 - Fecha de expiración opcional (algunos QRs, como el de cobro de tu negocio, no vencen). Los QRs adjuntos a movimientos en versiones anteriores se migran a la categoría correspondiente.
 - Notificación local antes del vencimiento (7 días por defecto, configurable).
 
-## 📅 Módulo Movimientos
+## 📅 Calendario de Movimientos
 
-- Calendario mensual con indicadores por día (verde ingreso, rojo egreso).
-- Al tocar un día se ve el detalle de sus transacciones.
-- Filtros combinables: tipo, categoría y banco.
+- La vista mensual de consulta ya muestra indicadores por día (verde ingreso, rojo egreso).
+- **Pendiente**: permitir tocar un día para ver sus movimientos.
+- Filtros disponibles: tipo y categoría. El filtro por banco depende del catálogo y de asociar bancos a los movimientos.
 
-## 🏦 Bancos
+## 🏦 Futuro: bancos
 
 - Catálogo precargado de bancos bolivianos, con color propio.
 - El usuario puede agregar bancos personalizados (billeteras, cooperativas, etc.).
-- Cada transacción y cada QR puede asociarse a un banco.
+- Los QRs ya admiten un nombre de banco opcional; el catálogo y la asociación bancaria de movimientos están pendientes.
 
 ## 🚀 Funcionalidades del MVP
 
 **Categorías y bancos**
 - [x] CRUD de categorías (nombre, tipo, ícono, color, usa sobre, modo de cierre)
 - [x] Categorías predefinidas, incluida "Caja chica"
-- [ ] Catálogo de bancos + bancos personalizados
+- [ ] Catálogo de bancos + bancos personalizados (pestaña reservada en Plan)
 
 **Transacciones y movimientos**
 - [x] Registro de ingresos y egresos con monto, fecha, categoría y descripción
 - [x] Edición y eliminación de transacciones
-- [ ] Calendario mensual con detalle por día y filtros
+- [x] Calendario mensual estático y filtros por tipo/categoría
+- [ ] Selección de día y filtro bancario
 - [ ] Resumen mensual y comparación básica entre meses
 
 **Plan: plantillas y sobres**
@@ -137,6 +169,16 @@ Es la pieza central: de cada categoría cuelgan sus QRs, su porcentaje en las pl
 - [x] Saldo disponible por categoría con descuento automático
 - [ ] Disponible por día y proyección de fin de mes
 - [ ] Semáforo
+
+**QR**
+- [x] QRs asociados a categorías, con imagen, alias, banco y vigencia opcionales
+- [x] Galería con filtros por categoría y banco, detalle y estado de vigencia
+- [ ] Selección múltiple, renovación en lote y visor a pantalla completa
+- [ ] Notificaciones locales antes del vencimiento
+
+**Futuro**
+- [ ] Insights y análisis generados con IA
+- [ ] Catálogo de bancos y bancos personalizados
 
 ## 🤖 Instrucciones para agentes de IA
 

@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:kabal/models/category_total.dart';
 import 'package:kabal/models/budget_plan.dart';
+import 'package:kabal/models/category.dart';
+import 'package:kabal/models/category_qr.dart';
+import 'package:kabal/models/category_total.dart';
 import 'package:kabal/models/transaction_entry.dart';
 import 'package:kabal/themes/app_theme.dart';
 import 'package:kabal/widgets/envelope_overview_card.dart';
 import 'package:kabal/widgets/expense_pie_chart_card.dart';
-import 'package:kabal/widgets/insights_overview_card.dart';
+import 'package:kabal/widgets/home_greeting_banner.dart';
 import 'package:kabal/widgets/month_navigation.dart';
+import 'package:kabal/widgets/monthly_balance_card.dart';
+import 'package:kabal/widgets/qr_expiration_overview_card.dart';
 
 class HomeDashboardScreen extends StatelessWidget {
   const HomeDashboardScreen({
@@ -18,13 +22,15 @@ class HomeDashboardScreen extends StatelessWidget {
     required this.savingsRate,
     required this.pieData,
     required this.envelopes,
-    required this.insights,
+    required this.qrs,
+    required this.categories,
     required this.onPreviousMonth,
     required this.onNextMonth,
     required this.onOpenIncome,
     required this.onOpenExpense,
     required this.onGoMovements,
     required this.onGoPlan,
+    required this.onGoQrGallery,
     super.key,
   });
 
@@ -36,224 +42,71 @@ class HomeDashboardScreen extends StatelessWidget {
   final double savingsRate;
   final List<CategoryTotal> pieData;
   final List<EnvelopeSummary> envelopes;
-  final List<String> insights;
+  final List<CategoryQr> qrs;
+  final List<Category> categories;
   final VoidCallback onPreviousMonth;
   final VoidCallback onNextMonth;
   final VoidCallback onOpenIncome;
   final VoidCallback onOpenExpense;
   final VoidCallback onGoMovements;
   final VoidCallback onGoPlan;
+  final VoidCallback onGoQrGallery;
 
   @override
   Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
       children: [
-        _HeroCard(netFlow: netFlow, savingsRate: savingsRate),
+        const HomeGreetingBanner(),
+        const SizedBox(height: 14),
+        const Text(
+          'Tus cuentas, a la cabal.',
+          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Así van tus cuentas, tus sobres y tus QRs este mes.',
+          style: TextStyle(color: AppColors.mutedForeground),
+        ),
         const SizedBox(height: 16),
         MonthNavigation(
           month: currentMonth,
           onPrevious: onPreviousMonth,
           onNext: onNextMonth,
         ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: _MetricCard(
-                title: 'Ingresos',
-                value: formatBsCompact(totalIncome),
-                valueColor: AppColors.income,
-                icon: Icons.trending_up_rounded,
-                iconColor: AppColors.income,
-                count: monthTransactions
-                    .where((t) => t.type == TransactionType.income)
-                    .length,
-                onTap: onOpenIncome,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _MetricCard(
-                title: 'Egresos',
-                value: formatBsCompact(totalExpense),
-                valueColor: AppColors.expense,
-                icon: Icons.trending_down_rounded,
-                iconColor: AppColors.expense,
-                count: monthTransactions
-                    .where((t) => t.type == TransactionType.expense)
-                    .length,
-                onTap: onOpenExpense,
-              ),
-            ),
-          ],
+        const SizedBox(height: 14),
+        MonthlyBalanceCard(
+          month: currentMonth,
+          transactions: monthTransactions,
+          netFlow: netFlow,
+          savingsRate: savingsRate,
+          totalIncome: totalIncome,
+          totalExpense: totalExpense,
+          incomeCount: monthTransactions
+              .where((t) => t.type == TransactionType.income)
+              .length,
+          expenseCount: monthTransactions
+              .where((t) => t.type == TransactionType.expense)
+              .length,
+          onOpenIncome: onOpenIncome,
+          onOpenExpense: onOpenExpense,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         EnvelopeOverviewCard(envelopes: envelopes, onViewPlan: onGoPlan),
-        const SizedBox(height: 12),
-        if (pieData.isNotEmpty) ExpensePieChartCard(pieData: pieData),
-        if (pieData.isNotEmpty) const SizedBox(height: 12),
-        InsightsOverviewCard(month: currentMonth, insights: insights),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
+        QrExpirationOverviewCard(
+          qrs: qrs,
+          categories: categories,
+          onViewGallery: onGoQrGallery,
+        ),
+        const SizedBox(height: 14),
+        ExpensePieChartCard(pieData: pieData),
+        const SizedBox(height: 14),
         _RecentTransactionsCard(
           monthTransactions: monthTransactions,
           onGoMovements: onGoMovements,
         ),
       ],
-    );
-  }
-}
-
-class _HeroCard extends StatelessWidget {
-  const _HeroCard({required this.netFlow, required this.savingsRate});
-
-  final double netFlow;
-  final double savingsRate;
-
-  @override
-  Widget build(BuildContext context) {
-    final positive = netFlow >= 0;
-
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF050505), Color(0xFF1A1A1A)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x26000000),
-            blurRadius: 24,
-            offset: Offset(0, 12),
-          ),
-        ],
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            top: -14,
-            right: -14,
-            child: Container(
-              width: 110,
-              height: 110,
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.04),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'FLUJO NETO DEL MES',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.4,
-                  color: Colors.white70,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '${positive ? '+' : ''}${formatBsCompact(netFlow)}',
-                style: TextStyle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w900,
-                  height: 1,
-                  color: Colors.white,
-                  fontFamily: 'JetBrains Mono',
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                netFlow > 0
-                    ? 'Tasa de ahorro ${savingsRate.toStringAsFixed(0)}%'
-                    : 'Sin ingresos suficientes o flujo negativo',
-                style: const TextStyle(fontSize: 12, color: Colors.white70),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({
-    required this.title,
-    required this.value,
-    required this.valueColor,
-    required this.icon,
-    required this.iconColor,
-    required this.count,
-    required this.onTap,
-  });
-
-  final String title;
-  final String value;
-  final Color valueColor;
-  final IconData icon;
-  final Color iconColor;
-  final int count;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 14, color: iconColor),
-                const SizedBox(width: 6),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.3,
-                    color: AppColors.mutedForeground,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                color: valueColor,
-                fontFamily: 'JetBrains Mono',
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '$count movimientos',
-              style: const TextStyle(
-                fontSize: 10,
-                color: AppColors.mutedForeground,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -274,6 +127,13 @@ class _RecentTransactionsCard extends StatelessWidget {
         color: AppColors.card,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppColors.border),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.cardShadow,
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         children: [
@@ -283,24 +143,19 @@ class _RecentTransactionsCard extends StatelessWidget {
               children: [
                 const Expanded(
                   child: Text(
-                    'RECIENTES',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.3,
-                      color: AppColors.mutedForeground,
-                    ),
+                    'Movimientos recientes',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                   ),
                 ),
                 GestureDetector(
                   onTap: onGoMovements,
-                  child: const Text(
-                    'Ver todos',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primary,
-                    ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Ver todos'),
+                      SizedBox(width: 4),
+                      Icon(Icons.arrow_forward_rounded, size: 16),
+                    ],
                   ),
                 ),
               ],
@@ -355,7 +210,7 @@ class _TransactionCompactRow extends StatelessWidget {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: accent.withOpacity(0.12),
+                  color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 alignment: Alignment.center,
@@ -386,10 +241,9 @@ class _TransactionCompactRow extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       '${dayLabel(transaction.date)} · ${transaction.category}',
-                      style: const TextStyle(
+                      style: AppTypography.mono(
                         fontSize: 10,
                         color: AppColors.mutedForeground,
-                        fontFamily: 'JetBrains Mono',
                       ),
                     ),
                   ],
@@ -398,11 +252,10 @@ class _TransactionCompactRow extends StatelessWidget {
               const SizedBox(width: 12),
               Text(
                 '${transaction.type == TransactionType.income ? '+' : '−'}${formatBsCompact(transaction.amount)}',
-                style: TextStyle(
+                style: AppTypography.mono(
                   fontSize: 13,
                   fontWeight: FontWeight.w900,
                   color: accent,
-                  fontFamily: 'JetBrains Mono',
                 ),
               ),
             ],

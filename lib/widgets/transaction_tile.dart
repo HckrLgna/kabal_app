@@ -30,7 +30,7 @@ class TransactionTile extends StatelessWidget {
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 18),
-        color: AppColors.expense.withOpacity(0.12),
+        color: AppColors.expense.withValues(alpha: 0.12),
         child: const Icon(
           Icons.delete_outline_rounded,
           color: AppColors.expense,
@@ -50,7 +50,7 @@ class TransactionTile extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: accent.withOpacity(0.12),
+                  color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 alignment: Alignment.center,
@@ -81,10 +81,9 @@ class TransactionTile extends StatelessWidget {
               ),
               subtitle: Text(
                 '${longDayLabel(transaction.date)} · ${transaction.category}',
-                style: const TextStyle(
+                style: AppTypography.mono(
                   fontSize: 10,
                   color: AppColors.mutedForeground,
-                  fontFamily: 'JetBrains Mono',
                 ),
               ),
               trailing: Row(
@@ -92,11 +91,10 @@ class TransactionTile extends StatelessWidget {
                 children: [
                   Text(
                     '${transaction.type == TransactionType.income ? '+' : '−'}${formatBsCompact(transaction.amount)}',
-                    style: TextStyle(
+                    style: AppTypography.mono(
                       fontSize: 12,
                       fontWeight: FontWeight.w900,
                       color: accent,
-                      fontFamily: 'JetBrains Mono',
                     ),
                   ),
                   PopupMenuButton<String>(
