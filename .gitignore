@@ -43,3 +43,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+/android/key.properties
+/android/app/upload-keystore.jks
+/upload-keystore.jks
+/service-account.json
+/kabal-casero-play-cf2a138e417f.json
