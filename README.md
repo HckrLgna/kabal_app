@@ -141,3 +141,41 @@ Es la pieza central: de cada categoría cuelgan sus QRs, su porcentaje en las pl
 ## 🤖 Instrucciones para agentes de IA
 
 Las reglas de arquitectura y desarrollo para asistentes de IA están en [AGENTS.md](./AGENTS.md).
+
+## 🚀 Publicar en Google Play (canal interno)
+
+El workflow [deploy-playstore.yml](./.github/workflows/deploy-playstore.yml) compila y sube un Android App Bundle al canal `internal` cuando se publica un tag que comienza con `v`.
+
+### Configuración inicial
+
+En **Settings → Secrets and variables → Actions** del repositorio, crea estos *repository secrets*:
+
+- `ANDROID_KEYSTORE_BASE64`: keystore de firma codificado en Base64.
+- `KEY_ALIAS`: alias de la clave dentro del keystore.
+- `KEY_PASSWORD`: contraseña de la clave.
+- `KEYSTORE_PASSWORD`: contraseña del keystore.
+- `PLAY_SERVICE_ACCOUNT_BASE64`: JSON de una cuenta de servicio de Google Play codificado en Base64.
+
+La cuenta de servicio debe tener acceso a la app en Play Console y permisos para administrar releases en el canal interno. El `applicationId` publicado es `com.lgnasolutions.kabal`.
+
+Para codificar los dos archivos localmente en macOS sin imprimir el resultado en pantalla:
+
+```sh
+base64 -i /ruta/segura/upload-keystore.jks | tr -d '\n' | gh secret set ANDROID_KEYSTORE_BASE64
+base64 -i /ruta/segura/service-account.json | tr -d '\n' | gh secret set PLAY_SERVICE_ACCOUNT_BASE64
+```
+
+`gh` debe estar autenticado en el repositorio correcto. Configura los otros tres secrets desde la interfaz de GitHub o con `gh secret set`. No agregues el keystore, el JSON de servicio ni `android/key.properties` al repositorio.
+
+### Ejecutar un release
+
+1. Actualiza `version` en `pubspec.yaml`. El número de build después de `+` debe ser mayor que el último publicado en Play Console.
+2. Confirma y sube el cambio a la rama que quieras publicar.
+3. Crea y sube un tag con prefijo `v`, por ejemplo:
+
+   ```sh
+   git tag v1.0.2
+   git push origin v1.0.2
+   ```
+
+El tag dispara **Actions → Deploy Flutter to Google Play**. Al finalizar, el bundle queda cargado en el canal interno para su revisión y distribución de prueba.
