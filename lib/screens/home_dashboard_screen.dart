@@ -58,16 +58,6 @@ class HomeDashboardScreen extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
       children: [
         const HomeGreetingBanner(),
-        const SizedBox(height: 14),
-        const Text(
-          'Tus cuentas, a la cabal.',
-          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Así van tus cuentas, tus sobres y tus QRs este mes.',
-          style: TextStyle(color: AppColors.mutedForeground),
-        ),
         const SizedBox(height: 16),
         MonthNavigation(
           month: currentMonth,

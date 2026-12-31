@@ -52,7 +52,7 @@ class ExpensePieChartCard extends StatelessWidget {
                             value: pieData[i].value,
                             color:
                                 AppColors.palette[i % AppColors.palette.length],
-                            radius: 50,
+                            radius: 25,
                             showTitle: false,
                           ),
                       ],
