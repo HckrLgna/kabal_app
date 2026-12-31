@@ -100,13 +100,72 @@ void main() {
     expect(find.text('Agregar categoría'), findsOneWidget);
     await tester.tap(find.text('Plantillas'));
     await tester.pumpAndSettle();
-    expect(find.text('Crear plantilla porcentual'), findsOneWidget);
+    expect(find.text('Plantilla'), findsOneWidget);
     await tester.tap(find.text('Bancos'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('TODO: implementar el catálogo'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('shows a saved distribution template', (tester) async {
+    final template = _sampleTemplate();
+    await tester.pumpWidget(
+      KabalBootstrap(
+        transactionRepository: _MemoryTransactionRepository([]),
+        planningRepository: _MemoryPlanningRepository(
+          initialTemplates: [template],
+        ),
+        categoryQrRepository: _MemoryCategoryQrRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plan').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plantillas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Más acciones de ${template.name}'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ver plantilla'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mi distribución mensual'), findsNWidgets(2));
+    expect(find.text('80% asignado · 2 sobres'), findsNWidgets(2));
+    expect(find.text('45%'), findsOneWidget);
+    expect(find.text('35%'), findsOneWidget);
+    expect(find.text('20.0% sin asignar'), findsOneWidget);
+  });
+
+  testWidgets('undo restores a template deleted by swiping', (tester) async {
+    final template = _sampleTemplate();
+    final repository = _MemoryPlanningRepository(initialTemplates: [template]);
+    await tester.pumpWidget(
+      KabalBootstrap(
+        transactionRepository: _MemoryTransactionRepository([]),
+        planningRepository: repository,
+        categoryQrRepository: _MemoryCategoryQrRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plan').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plantillas'));
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byKey(ValueKey('template-${template.id}')),
+      const Offset(-500, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(repository.templates, isEmpty);
+    expect(find.text('Deshacer'), findsOneWidget);
+    await tester.tap(find.text('Deshacer'));
+    await tester.pumpAndSettle();
+
+    expect(repository.templates, [template]);
+    expect(find.text(template.name), findsOneWidget);
   });
 
   testWidgets('hides future insights and shows QRs under their category', (
@@ -263,7 +322,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Plantillas'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Crear plantilla porcentual'));
+    await tester.tap(find.text('Plantilla'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextFormField).first, 'Ahorro mensual');
@@ -442,8 +501,12 @@ class _MemoryTransactionRepository implements TransactionRepository {
 }
 
 class _MemoryPlanningRepository implements PlanningRepository {
+  _MemoryPlanningRepository({
+    Iterable<BudgetTemplate> initialTemplates = const [],
+  }) : templates = initialTemplates.toList();
+
   final List<Category> categories = [...defaultCategories];
-  final List<BudgetTemplate> templates = [];
+  final List<BudgetTemplate> templates;
 
   @override
   Future<List<Category>> getCategories() async => List.of(categories);
@@ -490,6 +553,15 @@ class _MemoryPlanningRepository implements PlanningRepository {
     templates.removeWhere((item) => item.id == templateId);
   }
 }
+
+BudgetTemplate _sampleTemplate() => const BudgetTemplate(
+  id: 'template-monthly',
+  name: 'Mi distribución mensual',
+  allocations: [
+    IncomeAllocation(categoryId: 'expense-savings', percentage: 45),
+    IncomeAllocation(categoryId: 'expense-health', percentage: 35),
+  ],
+);
 
 class _MemoryCategoryQrRepository implements CategoryQrRepository {
   _MemoryCategoryQrRepository([Iterable<CategoryQr> initialQrs = const []])

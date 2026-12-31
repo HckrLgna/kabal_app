@@ -45,18 +45,24 @@ class _Brand extends StatelessWidget {
             color: AppColors.forest,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const Icon(
-            Icons.account_balance_wallet_rounded,
-            size: 21,
-            color: AppColors.accent,
+          child: Image.asset(
+            'assets/icon.png',
+            width: 38,
+            height: 38,
+            cacheWidth: 114,
+            fit: BoxFit.contain,
           ),
         ),
         const SizedBox(width: 9),
-        Text(
-          'kabal',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -1.2,
+        Flexible(
+          child: Text(
+            'kabal Casero',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1.2,
+            ),
           ),
         ),
         Text(

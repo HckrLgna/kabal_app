@@ -27,8 +27,18 @@ class PlanTemplatesTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
       children: [
+        const Text(
+          'Plantillas de distribución',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Una plantilla reparte el ingreso sin crear otros movimientos.',
+          style: TextStyle(color: AppColors.mutedForeground),
+        ),
+        const SizedBox(height: 12),
         PlanActionButton(
-          label: 'Crear plantilla porcentual',
+          label: 'Plantilla',
           icon: Icons.add_rounded,
           onTap: () => _editTemplate(context),
         ),
@@ -45,9 +55,10 @@ class PlanTemplatesTab extends StatelessWidget {
         for (final template in templates) ...[
           _TemplateTile(
             template: template,
-            categories: allCategories,
+            onView: () => _showTemplate(context, template),
             onEdit: () => _editTemplate(context, template),
             onDelete: () => _confirmDelete(context, template),
+            onDeleteWithUndo: () => _deleteWithUndo(context, template),
           ),
           const SizedBox(height: 10),
         ],
@@ -84,6 +95,94 @@ class PlanTemplatesTab extends StatelessWidget {
     }
   }
 
+  Future<void> _deleteWithUndo(
+    BuildContext context,
+    BudgetTemplate template,
+  ) async {
+    try {
+      await onDelete(template.id);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Se eliminó “${template.name}”.'),
+          action: SnackBarAction(
+            label: 'Deshacer',
+            onPressed: () => _restoreTemplate(context, template),
+          ),
+        ),
+      );
+    } on Exception catch (error) {
+      if (!context.mounted) return;
+      showPlanError(context, error);
+    }
+  }
+
+  Future<void> _restoreTemplate(
+    BuildContext context,
+    BudgetTemplate template,
+  ) async {
+    try {
+      await onSave(template);
+      if (!context.mounted) return;
+      showPlanMessage(context, 'Plantilla restaurada.');
+    } on Exception catch (error) {
+      if (!context.mounted) return;
+      showPlanError(context, error);
+    }
+  }
+
+  void _showTemplate(BuildContext context, BudgetTemplate template) {
+    final categoriesById = {for (final item in allCategories) item.id: item};
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(template.name),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${template.totalPercentage.toStringAsFixed(0)}% asignado · '
+                '${template.allocations.length} sobres',
+                style: const TextStyle(color: AppColors.mutedForeground),
+              ),
+              const SizedBox(height: 12),
+              for (final allocation in template.allocations)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${categoriesById[allocation.categoryId]?.emoji ?? ''} '
+                          '${categoriesById[allocation.categoryId]?.name ?? 'Categoría'}',
+                        ),
+                      ),
+                      Text(
+                        '${allocation.percentage.toStringAsFixed(0)}%',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ),
+              Text(
+                '${(100 - template.totalPercentage).toStringAsFixed(1)}% sin asignar',
+                style: const TextStyle(color: AppColors.mutedForeground),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _confirmDelete(
     BuildContext context,
     BudgetTemplate template,
@@ -118,70 +217,127 @@ class PlanTemplatesTab extends StatelessWidget {
 class _TemplateTile extends StatelessWidget {
   const _TemplateTile({
     required this.template,
-    required this.categories,
+    required this.onView,
     required this.onEdit,
     required this.onDelete,
+    required this.onDeleteWithUndo,
   });
 
   final BudgetTemplate template;
-  final List<Category> categories;
+  final VoidCallback onView;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback onDeleteWithUndo;
 
   @override
   Widget build(BuildContext context) {
-    final categoriesById = {for (final item in categories) item.id: item};
-    final assigned = template.allocations
-        .map((allocation) {
-          final category = categoriesById[allocation.categoryId];
-          return '${category?.emoji ?? ''} ${category?.name ?? 'Categoría'} '
-              '${allocation.percentage.toStringAsFixed(0)}%';
-        })
-        .join('  ·  ');
-
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
-        boxShadow: const [
-          BoxShadow(
-            color: AppColors.cardShadow,
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
-      child: ListTile(
-        title: Text(template.name),
-        subtitle: Text(
-          '${template.totalPercentage.toStringAsFixed(0)}% asignado · '
-          '${(100 - template.totalPercentage).toStringAsFixed(1)}% sin asignar\n'
-          '$assigned',
+    return Dismissible(
+      key: ValueKey('template-${template.id}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        decoration: BoxDecoration(
+          color: AppColors.expense.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(18),
         ),
-        isThreeLine: true,
-        trailing: PopupMenuButton<String>(
-          tooltip: 'Acciones de ${template.name}',
-          onSelected: (action) {
-            if (action == 'edit') onEdit();
-            if (action == 'delete') onDelete();
-          },
-          itemBuilder: (context) => const [
-            PopupMenuItem(
-              value: 'edit',
-              child: ListTile(
-                dense: true,
-                leading: Icon(Icons.edit_outlined),
-                title: Text('Editar'),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Icon(Icons.delete_outline_rounded, color: AppColors.expense),
+            SizedBox(width: 8),
+            Text(
+              'Eliminar',
+              style: TextStyle(
+                color: AppColors.expense,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            PopupMenuItem(
-              value: 'delete',
-              child: ListTile(
-                dense: true,
-                leading: Icon(Icons.delete_outline_rounded),
-                title: Text('Eliminar'),
+          ],
+        ),
+      ),
+      onDismissed: (_) => onDeleteWithUndo(),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.border),
+          boxShadow: const [
+            BoxShadow(
+              color: AppColors.cardShadow,
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.folder_open_outlined,
+              size: 28,
+              color: AppColors.primary,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: InkWell(
+                onTap: onView,
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        template.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${template.totalPercentage.toStringAsFixed(0)}% asignado · '
+                        '${template.allocations.length} sobres',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton(onPressed: onEdit, child: const Text('Editar')),
+            PopupMenuButton<String>(
+              tooltip: 'Más acciones de ${template.name}',
+              onSelected: (action) {
+                if (action == 'view') onView();
+                if (action == 'delete') onDelete();
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: 'view',
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.visibility_outlined),
+                    title: Text('Ver plantilla'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.delete_outline_rounded),
+                    title: Text('Eliminar'),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
